@@ -54,6 +54,7 @@ import dev.otmgram.ui.theme.OtmType
 import dev.otmgram.ui.theme.PillField
 import dev.otmgram.ui.theme.PillHeight
 import dev.otmgram.ui.theme.PillShape
+import dev.otmgram.ui.theme.ProseKeyboard
 import dev.otmgram.ui.theme.ScreenBarFrame
 import dev.otmgram.ui.theme.SoftButton
 
@@ -241,6 +242,7 @@ internal fun InputBar(
                 placeholder = if (chatTitle.isEmpty()) stringResource(R.string.composer_message) else stringResource(R.string.composer_write_to, chatTitle),
                 maxLines = 5,
                 bordered = true,
+                keyboardOptions = ProseKeyboard,
                 trailing = {
                     // Keep the field height and cursor steady as the paperclip gives way to text.
                     Box(Modifier.height(48.dp)) {

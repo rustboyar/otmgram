@@ -5,6 +5,9 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+### Fixed
+- Message and caption fields now ask the keyboard to capitalize the start of each sentence. Your keyboard settings still apply.
+
 ## 0.9.1 - 2026-12-20
 
 ### Fixed
