@@ -5,6 +5,8 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+## 0.8.3 - 2026-12-20
+
 ### Added
 - Tap the arrow above stickers to expand or collapse the picker
 - Photos, videos and files start with your draft as their caption. Cancelling keeps the original draft. Sending includes the reply and mentions
