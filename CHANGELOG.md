@@ -5,6 +5,8 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+## 0.8.2 - 2026-12-20
+
 ### Added
 - Long-press a message or album to select it and reply from the top bar
 
