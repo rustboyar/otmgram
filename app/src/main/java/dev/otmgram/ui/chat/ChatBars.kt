@@ -1,5 +1,15 @@
 package dev.otmgram.ui.chat
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,7 +20,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
@@ -48,10 +57,10 @@ import dev.otmgram.ui.theme.PillShape
 import dev.otmgram.ui.theme.ScreenBarFrame
 import dev.otmgram.ui.theme.SoftButton
 
-/** Under the messages: a translucent bar with a hairline on top, over the navigation bar unless [overNavigationBar] is false. */
+/** The panel below the bar reserves space for the keyboard and navigation bar. */
 @Composable
-private fun BottomBar(overNavigationBar: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.6f)).then(if (overNavigationBar) Modifier.navigationBarsPadding() else Modifier)) {
+private fun BottomBar(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.6f))) {
         Hairline()
         content()
     }
@@ -154,6 +163,8 @@ internal fun PinnedBar(pinned: List<SearchResult>, shown: Int, onClick: () -> Un
     }
 }
 
+private enum class InputAction { Camera, Send, Save }
+
 @Composable
 internal fun InputBar(
     /** Read here, so typing recomposes only this bar, not the whole chat. */
@@ -177,32 +188,42 @@ internal fun InputBar(
     val text = readText()
     val candidates = mentions()
     if (candidates.isNotEmpty()) MentionList(candidates, onMention)
-    // Over the sticker panel, which has the navigation bar's room.
-    BottomBar(overNavigationBar = !stickersOpen) {
-        val banner = when (composer) {
-            Composer.New -> null
-            is Composer.Reply -> Triple(
-                OtmIcons.Reply,
-                stringResource(R.string.reply_to, composer.message.sender?.name?.takeIf { it.isNotEmpty() } ?: if (composer.message.isOutgoing) stringResource(R.string.reply_to_yourself) else chatTitle),
-                composer.message.text.ifEmpty { composer.message.media?.label().orEmpty() },
-            )
-            is Composer.Edit -> Triple(OtmIcons.Edit, stringResource(R.string.edit_message), composer.message.text)
-        }
-        banner?.let { (icon, label, quote) ->
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.Icon(icon, null, tint = Otm.Slate, modifier = Modifier.size(22.dp))
-                val thumbnail = (composer as? Composer.Reply)?.message?.media?.quoteThumbnail()
-                ReplyQuote(ReplyPreview(label, quote, thumbnail = thumbnail), Modifier.weight(1f).padding(start = 10.dp))
-                IconBtn(
-                    OtmIcons.Close, stringResource(R.string.cancel),
-                    onCancel,
-                    tint = Otm.InkSoft,
-                    tag = "cancelComposer",
+    BottomBar {
+        AnimatedContent(
+            targetState = composer,
+            modifier = Modifier.fillMaxWidth().testTag("composerBanner"),
+            contentAlignment = Alignment.BottomStart,
+            transitionSpec = {
+                (fadeIn(tween(130, delayMillis = 35)) togetherWith fadeOut(tween(90)))
+                    .using(SizeTransform { _, _ -> tween(180) })
+            },
+            label = "composerBanner",
+        ) { mode ->
+            val banner = when (mode) {
+                Composer.New -> null
+                is Composer.Reply -> Triple(
+                    OtmIcons.Reply,
+                    stringResource(R.string.reply_to, mode.message.sender?.name?.takeIf { it.isNotEmpty() } ?: if (mode.message.isOutgoing) stringResource(R.string.reply_to_yourself) else chatTitle),
+                    mode.message.text.ifEmpty { mode.message.media?.label().orEmpty() },
                 )
+                is Composer.Edit -> Triple(OtmIcons.Edit, stringResource(R.string.edit_message), mode.message.text)
+            }
+            banner?.let { (icon, label, quote) ->
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Icon(icon, null, tint = Otm.Slate, modifier = Modifier.size(22.dp))
+                    val thumbnail = (mode as? Composer.Reply)?.message?.media?.quoteThumbnail()
+                    ReplyQuote(ReplyPreview(label, quote, thumbnail = thumbnail), Modifier.weight(1f).padding(start = 10.dp))
+                    IconBtn(
+                        OtmIcons.Close, stringResource(R.string.cancel),
+                        onCancel,
+                        tint = Otm.InkSoft,
+                        tag = "cancelComposer",
+                    )
+                }
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(top = 8.dp, bottom = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 10.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             IconBtn(
@@ -211,6 +232,8 @@ internal fun InputBar(
                 onStickers,
                 tint = if (stickersOpen) Otm.SlateDeep else Otm.Meta,
                 tag = "stickers",
+                onLongClick = onAttach,
+                longClickLabel = stringResource(R.string.attach),
             )
             PillField(
                 value = text,
@@ -218,25 +241,54 @@ internal fun InputBar(
                 placeholder = if (chatTitle.isEmpty()) stringResource(R.string.composer_message) else stringResource(R.string.composer_write_to, chatTitle),
                 maxLines = 5,
                 bordered = true,
+                trailing = {
+                    // Keep the field height and cursor steady as the paperclip gives way to text.
+                    Box(Modifier.height(48.dp)) {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = text.isEmpty(),
+                            enter = fadeIn(tween(130)) + expandHorizontally(tween(130), expandFrom = Alignment.End),
+                            exit = fadeOut(tween(100)) + shrinkHorizontally(tween(130), shrinkTowards = Alignment.End),
+                        ) {
+                            IconBtn(OtmIcons.Attach, stringResource(R.string.attach), onAttach, tint = Otm.Meta, enabled = text.isEmpty(), size = 40.dp, tag = "attach")
+                        }
+                    }
+                },
                 modifier = Modifier.weight(1f).focusRequester(focus).testTag("input"),
             )
-            IconBtn(OtmIcons.Attach, stringResource(R.string.attach), onAttach, tint = Otm.Meta, tag = "attach")
-            if (text.isBlank() && composer !is Composer.Edit) {
-                IconBtn(OtmIcons.CircleCamera, stringResource(R.string.record_video_note), onRecordVideoNote, tint = Otm.SlateDeep, background = Otm.Tile, tag = "recordVideoNote")
-            } else {
-                // Editing a caption may leave it empty.
-                val canSend = text.isNotBlank() || (composer is Composer.Edit && composer.message.media != null)
-                IconBtn(
-                    if (composer is Composer.Edit) OtmIcons.Check else OtmIcons.Send,
-                    if (composer is Composer.Edit) stringResource(R.string.save) else stringResource(R.string.send),
-                    onSend,
-                    tint = Color.White,
-                    background = if (canSend) Otm.Slate else Otm.RidgeLight,
-                    enabled = canSend,
-                    tag = "send",
-                    onLongClick = onSendLater.takeIf { composer !is Composer.Edit },
-                    longClickLabel = stringResource(R.string.send_later),
-                )
+            Box(Modifier.size(6.dp))
+            val action = when {
+                composer is Composer.Edit -> InputAction.Save
+                text.isBlank() -> InputAction.Camera
+                else -> InputAction.Send
+            }
+            AnimatedContent(
+                targetState = action,
+                transitionSpec = {
+                    (fadeIn(tween(125)) + scaleIn(tween(150), initialScale = 0.72f))
+                        .togetherWith(fadeOut(tween(90)) + scaleOut(tween(90), targetScale = 0.72f))
+                },
+                label = "composerAction",
+            ) { shown ->
+                if (shown == InputAction.Camera) {
+                    IconBtn(
+                        OtmIcons.CircleCamera, stringResource(R.string.record_video_note), onRecordVideoNote,
+                        enabled = shown == action, tint = Otm.SlateDeep, background = Otm.Tile, tag = "recordVideoNote",
+                    )
+                } else {
+                    // Editing a caption may leave it empty. Only the incoming button can be tapped.
+                    val canSend = text.isNotBlank() || (composer is Composer.Edit && composer.message.media != null)
+                    IconBtn(
+                        if (shown == InputAction.Save) OtmIcons.Check else OtmIcons.Send,
+                        if (shown == InputAction.Save) stringResource(R.string.save) else stringResource(R.string.send),
+                        onSend,
+                        tint = Color.White,
+                        background = if (canSend) Otm.Slate else Otm.RidgeLight,
+                        enabled = shown == action && canSend,
+                        tag = "send",
+                        onLongClick = onSendLater.takeIf { shown == InputAction.Send },
+                        longClickLabel = stringResource(R.string.send_later),
+                    )
+                }
             }
         }
     }

@@ -86,6 +86,7 @@ fun MediaPreviewScreen(
     chatTitle: String,
     defaultQuality: SendQuality,
     sizes: SizeEstimate?,
+    initialCaption: String,
     onSend: (caption: String, quality: SendQuality, film: FilmLook.Stock?) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -120,6 +121,7 @@ fun MediaPreviewScreen(
     SendPreview(
         title = pluralStringResource(R.plurals.media_items, uris.size, uris.size),
         chatTitle = chatTitle,
+        initialCaption = initialCaption,
         captionTag = "caption",
         sendTag = "sendMedia",
         onSend = { onSend(it, quality, film) },
@@ -287,7 +289,14 @@ internal fun sizeLine(sizes: SizeEstimate?, quality: SendQuality, strings: Strin
 
 /** Picked files (sent as they are) with a caption field, before sending. */
 @Composable
-fun FilesPreviewScreen(uris: List<Uri>, chatTitle: String, onSend: (caption: String) -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun FilesPreviewScreen(
+    uris: List<Uri>,
+    chatTitle: String,
+    initialCaption: String,
+    onSend: (caption: String) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     // Names and sizes come from the app that has the files, which may be slow to answer.
     val files by produceState(emptyList(), uris) {
@@ -303,6 +312,7 @@ fun FilesPreviewScreen(uris: List<Uri>, chatTitle: String, onSend: (caption: Str
     SendPreview(
         title = pluralStringResource(R.plurals.files_count, uris.size, uris.size),
         chatTitle = chatTitle,
+        initialCaption = initialCaption,
         captionTag = "fileCaption",
         sendTag = "sendFiles",
         onSend = onSend,
@@ -334,6 +344,7 @@ fun FilesPreviewScreen(uris: List<Uri>, chatTitle: String, onSend: (caption: Str
 private fun SendPreview(
     title: String,
     chatTitle: String,
+    initialCaption: String,
     captionTag: String,
     sendTag: String,
     onSend: (caption: String) -> Unit,
@@ -341,7 +352,7 @@ private fun SendPreview(
     modifier: Modifier = Modifier,
     body: @Composable ColumnScope.() -> Unit,
 ) {
-    var caption by rememberSaveable { mutableStateOf("") }
+    var caption by rememberSaveable { mutableStateOf(initialCaption) }
     FullScreenDialog(onDismiss) {
         Column(modifier.fillMaxSize().paper().systemBarsPadding().imePadding().then(DialogTags)) {
             Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -22,9 +22,9 @@ class OutgoingQueue<T>(
     private val scope: CoroutineScope,
     private val sendScope: CoroutineScope,
     private val estimate: suspend (List<T>) -> SizeEstimate,
-    private val prepareMedia: suspend (item: T, caption: String, quality: SendQuality, film: FilmLook.Stock?) -> TdApi.InputMessageContent?,
-    private val prepareFile: suspend (item: T, caption: String) -> TdApi.InputMessageContent,
-    private val send: suspend (List<TdApi.InputMessageContent>) -> Unit,
+    private val prepareMedia: suspend (item: T, caption: TdApi.FormattedText, quality: SendQuality, film: FilmLook.Stock?) -> TdApi.InputMessageContent?,
+    private val prepareFile: suspend (item: T, caption: TdApi.FormattedText) -> TdApi.InputMessageContent,
+    private val send: suspend (List<TdApi.InputMessageContent>, replyTo: Long?) -> Unit,
     private val onError: (Exception) -> Unit,
 ) {
     /** Photos and videos waiting for a caption. */
@@ -53,25 +53,34 @@ class OutgoingQueue<T>(
         files = items
     }
 
-    fun sendMedia(caption: String, quality: SendQuality, film: FilmLook.Stock? = null) {
+    fun sendMedia(caption: AttachmentCaption, quality: SendQuality, film: FilmLook.Stock? = null) {
         val items = media
         media = emptyList()
         preparing = true
         sendScope.launch {
             try {
-                guarded {
-                    send(items.mapIndexedNotNull { i, item -> prepareMedia(item, if (i == 0) caption else "", quality, film) })
-                }
+                sendItems(items, caption) { item, text -> prepareMedia(item, text, quality, film) }
             } finally {
                 preparing = false
             }
         }
     }
 
-    fun sendFiles(caption: String) {
+    fun sendFiles(caption: AttachmentCaption) {
         val items = files
         files = emptyList()
-        sendScope.launch { guarded { send(items.mapIndexed { i, item -> prepareFile(item, if (i == 0) caption else "") }) } }
+        sendScope.launch { sendItems(items, caption, prepareFile) }
+    }
+
+    private suspend fun sendItems(items: List<T>, caption: AttachmentCaption, prepare: suspend (T, TdApi.FormattedText) -> TdApi.InputMessageContent?) {
+        guarded(onFailure = caption.restore) {
+            val contents = mutableListOf<TdApi.InputMessageContent>()
+            for (item in items) {
+                val text = if (contents.isEmpty()) caption.text else TdApi.FormattedText("", emptyArray())
+                prepare(item, text)?.let(contents::add)
+            }
+            if (contents.isEmpty()) caption.restore() else send(contents, caption.replyTo)
+        }
     }
 
     fun cancelMedia() {
@@ -82,12 +91,13 @@ class OutgoingQueue<T>(
         files = emptyList()
     }
 
-    private suspend fun guarded(block: suspend () -> Unit) {
+    private suspend fun guarded(onFailure: () -> Unit = {}, block: suspend () -> Unit) {
         try {
             block()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            onFailure()
             onError(e)
         }
     }

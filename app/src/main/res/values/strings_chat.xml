@@ -29,6 +29,8 @@
     <string name="live_8_hours">8 hours</string>
 
     <!-- Sticker picker -->
+    <string name="stickers_expand">Expand stickers</string>
+    <string name="stickers_collapse">Collapse stickers</string>
     <string name="stickers_recent">Recent</string>
 
     <!-- Message menu, dialogs and send previews -->
@@ -54,6 +56,7 @@
     <string name="action_copy">Copy text</string>
     <string name="action_forward">Forward</string>
     <string name="action_save">Save to Downloads</string>
+    <string name="reacted_by">Who reacted</string>
     <string name="action_select">Select</string>
     <string name="action_delete">Delete</string>
     <string name="quote">“%1$s”</string>

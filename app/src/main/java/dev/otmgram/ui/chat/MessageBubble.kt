@@ -61,6 +61,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -104,8 +107,8 @@ fun MessageBubble(
     message: MessageItem,
     /** The voice message playing, read only by a voice message's own controls, which change 10 times a second. */
     audio: () -> AudioState?,
-    /** A tap: the message's menu. */
-    onClick: () -> Unit,
+    /** The center of the visible bubble, for the menu's opening animation. */
+    onClick: (Offset?) -> Unit,
     /** A long press: starts selecting, with this message. */
     onLongClick: () -> Unit,
     onReactionClick: (ReactionChip) -> Unit,
@@ -130,6 +133,9 @@ fun MessageBubble(
     /** A tap on a group sender's picture, with their user id. */
     onOpenSender: (userId: Long) -> Unit = {},
 ) {
+    // Resolve the position only on tap, without observing the list as it scrolls.
+    var bubbleLayout by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val showMenu = { onClick(bubbleLayout?.takeIf { it.isAttached }?.boundsInWindow()?.center) }
     val outgoing = message.isOutgoing
     val failed = message.status == MessageStatus.Failed
     // Jumped to: a band across the row and a ring round the bubble come on at once, the bubble
@@ -163,7 +169,7 @@ fun MessageBubble(
                     if (selecting) {
                         Modifier.toggleable(value = selected, onValueChange = { onToggleSelected() }, role = Role.Checkbox)
                     } else {
-                        Modifier.combinedClickable(interactionSource = null, indication = null, onLongClick = onLongClick, onClick = onClick)
+                        Modifier.combinedClickable(interactionSource = null, indication = null, onLongClick = onLongClick, onClick = showMenu)
                     },
                 )
                 .padding(horizontal = 12.dp, vertical = 2.dp),
@@ -205,7 +211,8 @@ fun MessageBubble(
                     scale = { bounce.value },
                     audio,
                     highlight,
-                    onClick = if (selecting) onToggleSelected else onClick,
+                    onClick = if (selecting) onToggleSelected else showMenu,
+                    modifier = Modifier.onPlaced { bubbleLayout = it },
                     selecting = selecting,
                     onLongClick = if (selecting) onToggleSelected else onLongClick,
                     onReactionClick = onReactionClick,
@@ -259,6 +266,7 @@ private fun Bubble(
     album: List<MessageItem>,
     onOpenAlbumItem: (Long) -> Unit,
     onCancelAlbumItem: ((Long) -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     val outgoing = message.isOutgoing
     val media = message.media
@@ -280,7 +288,7 @@ private fun Bubble(
     val actionsLabel = stringResource(R.string.message_actions)
     val selectLabel = stringResource(R.string.action_select)
     Column(
-        modifier = Modifier
+        modifier = modifier
             .graphicsLayer {
                 val value = scale()
                 scaleX = value
@@ -393,13 +401,16 @@ private fun Bubble(
         message.link?.let { card ->
             LinkCardView(card, onOpen = { onOpenLink(card.link) }, onLongClick = onLongClick, modifier = textPadding.padding(top = 6.dp, bottom = 2.dp))
         }
+        // The first composition, including a recycled row, starts with no animation.
+        val pulse = remember(message.id) { ReactionPulse(message.reactions) }
+        LaunchedEffect(message.reactions) { pulse.update(message.reactions) }
         if (message.reactions.isNotEmpty()) {
             FlowRow(
                 modifier = textPadding.padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                message.reactions.forEach { chip -> Reaction(chip, outgoing, onClick = { onReactionClick(chip) }) }
+                message.reactions.forEach { chip -> Reaction(chip, outgoing, pulse, onClick = { onReactionClick(chip) }) }
             }
         }
         TimeLine(message, bare, textPadding.align(Alignment.End))
@@ -479,11 +490,35 @@ fun SelectionMark(selected: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
+/** Only a newly chosen reaction pulses. Counts and reactor avatars can change independently. */
+internal class ReactionPulse(private var previous: List<ReactionChip>) {
+    private var emoji by mutableStateOf<String?>(null)
+    private val scale = Animatable(1f)
+
+    fun scaleFor(chip: ReactionChip) = if (chip.emoji != null && chip.emoji == emoji && chip.isChosen) scale.value else 1f
+
+    suspend fun update(chips: List<ReactionChip>) {
+        val added = chips.firstOrNull { chip ->
+            chip.emoji != null && chip.isChosen && previous.none { it.emoji == chip.emoji && it.isChosen }
+        }
+        previous = chips
+        emoji = added?.emoji
+        if (emoji == null) return
+        scale.snapTo(1f)
+        scale.animateTo(1.14f, tween(90))
+        scale.animateTo(1f, tween(150))
+    }
+}
+
 @Composable
-private fun Reaction(chip: ReactionChip, outgoing: Boolean, onClick: () -> Unit) {
+private fun Reaction(chip: ReactionChip, outgoing: Boolean, pulse: ReactionPulse, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
+            .graphicsLayer {
+                scaleX = pulse.scaleFor(chip)
+                scaleY = scaleX
+            }
             .clip(RoundedCornerShape(10.dp))
             .background(
                 when {

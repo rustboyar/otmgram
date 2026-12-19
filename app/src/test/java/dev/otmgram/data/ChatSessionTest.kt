@@ -409,7 +409,9 @@ class ChatSessionTest {
         td.on<TdApi.SendMessageAlbum> { messages() }
         td.on<TdApi.SendMessage> { message(1) }
         val session = open()
-        session.sendMedia(List(11) { TdApi.InputMessageText() })
+        session.sendMedia(List(11) { TdApi.InputMessageText() }, replyToMessageId = 30)
+        assertEquals(30L, (td.sent<TdApi.SendMessageAlbum>().single().replyTo as TdApi.InputMessageReplyToMessage).messageId)
+        assertEquals(30L, (td.sent<TdApi.SendMessage>().single().replyTo as TdApi.InputMessageReplyToMessage).messageId)
         assertEquals(1, td.sent<TdApi.SendMessageAlbum>().size)
         assertEquals(10, td.sent<TdApi.SendMessageAlbum>().single().inputMessageContents.size)
         assertEquals(1, td.sent<TdApi.SendMessage>().size)

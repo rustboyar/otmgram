@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -50,6 +51,7 @@ import dev.otmgram.ui.format.dayLabel
 import dev.otmgram.ui.format.formatTime
 import dev.otmgram.ui.theme.ChatAvatar
 import dev.otmgram.ui.theme.Chip
+import dev.otmgram.ui.theme.Hairline
 import dev.otmgram.ui.theme.IconBtn
 import dev.otmgram.ui.theme.Otm
 import dev.otmgram.ui.theme.OtmIcons
@@ -179,18 +181,16 @@ fun PinnedSheet(pinned: List<SearchResult>, onGoTo: (messageId: Long) -> Unit, o
     }
 }
 
-/** 📎: what to send. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Attachment choices below the composer, in the same space as the sticker picker. */
 @Composable
-fun AttachSheet(
+internal fun AttachmentPanel(
     onGallery: () -> Unit,
     onFile: () -> Unit,
     onLocation: () -> Unit,
     onVoice: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    OtmSheet(onDismiss, modifier) {
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp)) {
+        Hairline()
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
             AttachOption(OtmIcons.Gallery, stringResource(R.string.attach_gallery), "attachMedia", onGallery)
             AttachOption(OtmIcons.File, stringResource(R.string.attach_file), "attachFile", onFile)

@@ -1,6 +1,9 @@
 package dev.otmgram.ui.chat
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -11,10 +14,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.otmgram.data.StickerKind
 import dev.otmgram.ui.theme.OtmgramTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,7 +43,7 @@ class MessageBubbleTest {
         onToggle: () -> Unit = {},
         onRetry: () -> Unit = {},
         onDiscard: () -> Unit = {},
-        onMenu: () -> Unit = {},
+        onMenu: (Offset?) -> Unit = {},
         onSelect: () -> Unit = {},
         reactions: () -> List<ReactionChip> = { message.reactions },
     ) = compose.setContent {
@@ -55,12 +60,14 @@ class MessageBubbleTest {
     fun aTapOpensTheMenuAndALongPressSelects() {
         var menus = 0
         var selects = 0
-        show(item(), onMenu = { menus++ }, onSelect = { selects++ })
+        var origin: Offset? = null
+        show(item(), onMenu = { menus++; origin = it }, onSelect = { selects++ })
         val node = compose.onNodeWithTag("message-1")
         assertEquals("Message actions", node.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
         assertEquals("Select", node.fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
         node.performClick()
         node.performTouchInput { longClick() }
+        assertTrue(node.fetchSemanticsNode().boundsInWindow.contains(checkNotNull(origin)))
         assertEquals(1, menus)
         assertEquals(1, selects)
     }
@@ -124,5 +131,49 @@ class MessageBubbleTest {
     fun noRetryWhileSelecting() {
         show(item(MessageStatus.Failed), selecting = true)
         compose.onNodeWithTag("retry").assertDoesNotExist()
+    }
+
+    @Test
+    fun choosingAReactionBrieflyEnlargesItsChip() {
+        val chip = ReactionChip("🔥", "🔥", 1, false)
+        val reactions = mutableStateOf(listOf(chip))
+        show(item(), reactions = { reactions.value })
+        val node = compose.onNodeWithTag("reaction-🔥")
+        val normal = node.fetchSemanticsNode().boundsInRoot.width
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { reactions.value = listOf(chip.copy(isChosen = true)) }
+        compose.mainClock.advanceTimeBy(110)
+        assertTrue(node.fetchSemanticsNode().boundsInRoot.width > normal)
+        compose.mainClock.advanceTimeBy(300)
+        assertEquals(normal, node.fetchSemanticsNode().boundsInRoot.width, 1f)
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun compactMenuKeepsActionsVisibleAndShowsReactorsOnTap() {
+        val menu = MessageMenu(
+            message = item(text = "Long message ".repeat(50)), reactions = listOf("🔥", "❤️"),
+            canReply = true, canEdit = true, canCopy = true, canForward = true, canSave = false,
+            canDeleteForSelf = true, canDeleteForEveryone = true, canPin = true, isPinned = false,
+            reactedBy = listOf(Reactor(MessageSender(1L, "Lea", null, null), "🔥")),
+        )
+        var deleted = false
+        compose.setContent {
+            OtmgramTheme {
+                MessageMenuOverlay(
+                    menu, Offset(150f, 450f), onReact = {}, onReply = {}, onEdit = {}, onCopy = {}, onForward = {},
+                    onSave = {}, onSelect = {}, onPin = {}, onDelete = { deleted = true }, onDismiss = {},
+                    modifier = Modifier.heightIn(max = 640.dp),
+                )
+            }
+        }
+        compose.onNodeWithTag("select").assertIsDisplayed()
+        compose.onNodeWithTag("delete").assertIsDisplayed()
+        val who = compose.onNodeWithTag("toggleReactors")
+        who.performClick()
+        compose.onNodeWithText("Lea").assertIsDisplayed()
+        who.performClick()
+        compose.onNodeWithTag("delete").performClick()
+        assertTrue(deleted)
     }
 }

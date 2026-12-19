@@ -66,7 +66,7 @@ class OutgoingMedia @Inject constructor(
      * types. Large photos and videos are made smaller first, to [quality]; a photo is
      * developed in [film], if set.
      */
-    suspend fun fromGallery(uri: Uri, caption: String = "", quality: SendQuality = SendQuality.HD, film: FilmLook.Stock? = null): TdApi.InputMessageContent? {
+    suspend fun fromGallery(uri: Uri, caption: TdApi.FormattedText, quality: SendQuality = SendQuality.HD, film: FilmLook.Stock? = null): TdApi.InputMessageContent? {
         val target = quality.target
         val type = context.contentResolver.getType(uri).orEmpty()
         val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(type)
@@ -164,10 +164,10 @@ class OutgoingMedia @Inject constructor(
         } ?: 0L
 
     /** Any file, sent as is under its own name. */
-    suspend fun document(uri: Uri, caption: String = ""): TdApi.InputMessageContent = withContext(Dispatchers.IO) {
+    suspend fun document(uri: Uri, caption: TdApi.FormattedText): TdApi.InputMessageContent = withContext(Dispatchers.IO) {
         val file = copy(uri, files.newNamedFile(displayName(uri)))
         // Content type detection off: a file is sent as a file, not turned into a photo or video.
-        TdApi.InputMessageDocument(TdApi.InputDocument(local(file), null, true), formatted(caption))
+        TdApi.InputMessageDocument(TdApi.InputDocument(local(file), null, true), caption)
     }
 
     /** Duration in seconds, display size accounting for rotation, and bitrate in bits/s. */
@@ -187,10 +187,10 @@ class OutgoingMedia @Inject constructor(
         )
     }
 
-    private fun photo(file: File, caption: String): TdApi.InputMessageContent {
+    private fun photo(file: File, caption: TdApi.FormattedText): TdApi.InputMessageContent {
         val (width, height) = imageSize(file)
         val photo = TdApi.InputPhoto(local(file), null, null, intArrayOf(), width, height)
-        return TdApi.InputMessagePhoto(photo, formatted(caption), false, null, false)
+        return TdApi.InputMessagePhoto(photo, caption, false, null, false)
     }
 
     /**
@@ -248,18 +248,18 @@ class OutgoingMedia @Inject constructor(
         return output
     }
 
-    private fun animation(file: File, caption: String): TdApi.InputMessageContent {
+    private fun animation(file: File, caption: TdApi.FormattedText): TdApi.InputMessageContent {
         val (width, height) = imageSize(file)
         val animation = TdApi.InputAnimation(local(file), null, intArrayOf(), 0, width, height)
-        return TdApi.InputMessageAnimation(animation, formatted(caption), false, false)
+        return TdApi.InputMessageAnimation(animation, caption, false, false)
     }
 
-    private fun video(file: File, caption: String): TdApi.InputMessageContent {
+    private fun video(file: File, caption: TdApi.FormattedText): TdApi.InputMessageContent {
         val info = videoInfo(file)
         val video = TdApi.InputVideo(
             local(file), videoThumbnail(file), null, 0, intArrayOf(), info.duration, info.width, info.height, true,
         )
-        return TdApi.InputMessageVideo(video, formatted(caption), false, null, false)
+        return TdApi.InputMessageVideo(video, caption, false, null, false)
     }
 
     /**
@@ -313,8 +313,6 @@ class OutgoingMedia @Inject constructor(
     }
 
     private fun local(file: File) = TdApi.InputFileLocal(file.path)
-
-    private fun formatted(text: String) = TdApi.FormattedText(text.trim(), emptyArray())
 
     private companion object {
         const val TAG = "OutgoingMedia"

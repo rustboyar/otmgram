@@ -8,6 +8,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 
+/** The preview owns a copy. Only confirming Send consumes the original draft and reply. */
+class AttachmentCaption(
+    val text: TdApi.FormattedText,
+    val replyTo: Long? = null,
+    val restore: () -> Unit = {},
+)
+
 /**
  * The input bar: what's typed, and whether it goes as a new message, a reply or an edit.
  * Keeps the chat's draft (text, reply) in step with Telegram's, saving only changes; a draft
@@ -115,6 +122,35 @@ class DraftComposer(
                     named += mentions
                 }
                 onError(e)
+            }
+        }
+    }
+
+    /** Never copy an edit of an existing message into a new attachment. */
+    val initialCaption: String get() = if (mode is Composer.Edit) "" else text
+
+    fun takeCaption(caption: String): AttachmentCaption {
+        val content = caption.trim()
+        if (mode is Composer.Edit) return AttachmentCaption(TdApi.FormattedText(content, emptyArray()))
+        val reply = mode as? Composer.Reply
+        val draft = text
+        val mentions = named.toList()
+        val message = formatted(content)
+        mode = Composer.New
+        // Removing the suggested caption leaves the unsent text in the composer.
+        if (content.isNotEmpty()) {
+            type("")
+            named.clear()
+        }
+        val left = text
+        save()
+        return AttachmentCaption(message, reply?.message?.id) {
+            if (mode == Composer.New && text == left) {
+                mode = reply ?: Composer.New
+                type(caption.ifBlank { draft })
+                named.clear()
+                named += mentions
+                save()
             }
         }
     }

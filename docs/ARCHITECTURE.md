@@ -47,7 +47,7 @@ they are. For building and testing, see [DEVELOPMENT.md](DEVELOPMENT.md).
 ## Chats
 
 - Paged history; reply, forward (to the folder's chats only; with the sender's name hidden they go as copies, `forwardMessages(sendCopy)`, which may also leave captions out, `removeCaption`), edit (text, or the caption of photos, videos, GIFs and voice messages), delete (for me or for everyone), reactions, copy, select several. A tap on a message opens its menu, a long press starts selecting. The selection bar offers Reply for one message or album when TDLib allows it
-- Reaction chips show faces when all senders are known and there are at most three (`recentSenderIds`). Otherwise they show the count. The open menu follows `updateMessageInteractionInfo` and lists who reacted with what using `getMessageAddedReactions` when allowed, or the recent senders.
+- Reaction chips show faces when all senders are known and there are at most three (`recentSenderIds`). Otherwise they show the count. Newly chosen emoji pulse once. The open menu follows `updateMessageInteractionInfo` and lists who reacted with what using `getMessageAddedReactions` when allowed, or the recent senders.
 - While the app is in the background, an open chat is closed for Telegram (`closeChat`; reopened on return), as an open chat gets all its updates, and the chat list stops reloading (`AppVisibility`); the process lives for days with Instant notifications
 - A chat opens where it was left, while the app runs (`ChatPositions`: the message at the bottom of the screen and its offset; loaded with the newest pages if it's within 4, else around it, as a jump). Left at the newest, or for the first time, it opens at the first unread message, else at the newest
 - Messages are marked as read as they show on screen (`viewMessages`), including every message in an album. TDLib tracks reactions for recently viewed messages in open chats, so scrolling back or reopening a chat reports them again. Groups show the sender's name above the first of their messages in a row and their picture beside the last (a row ends at a day's line)
@@ -83,6 +83,8 @@ they are. For building and testing, see [DEVELOPMENT.md](DEVELOPMENT.md).
 - Voice: recorded as OGG/Opus (MediaRecorder) with its level sampled for the waveform; under 0.7 s is dropped
 - Film looks for photos sent: tungsten's core (Rust, github.com/ian-te/tungsten, MIT, pinned in `film/Cargo.toml`) behind a small JNI bridge (`film/`, built by `scripts/build-film.sh`), called through `core/media/FilmLook`. The glow is pooled once from the photo at 2560 px (`FilmLook.Mask`), then the preview (1100 px), the strip's squares and the photo sent are developed with it, so the preview is what's sent. Several can develop with one mask at once (tungsten shares it between threads since 2931482); closing it waits for those running. Photos with a film go as JPEG at most 2560 px, Original too (Telegram keeps photos no larger); videos and GIFs go as they are. The send preview starts at None; the last film used is offered first (`AppSettings.lastFilm`)
 - Round videos: their own screen, front camera (mirrored) or back with CameraX, switchable while recording (one `VideoCapture` for the screen and a persistent recording, rebound to the other camera), cropped to 480×480 by Media3 Transformer, at most 60 s
+- `ComposerPanels` gives the keyboard, stickers and attachments one shared area below the input. It remembers the keyboard height for stickers, caps the picker on short screens and animates height changes. While typing, the paperclip moves to the sticker tabs. A long press on the sticker button also opens attachments. A chevron in the sticker tabs expands or collapses the picker.
+- Media and file previews edit a copy of the current draft. On confirmation, `DraftComposer.takeCaption` passes the caption with named mentions and the reply target to `OutgoingQueue`. Cancelling leaves the draft unchanged. A failed send restores the caption if the composer is still free.
 - Sticker picker: recent stickers and installed sets, shown still; a long press previews one, animated. Sending a sticker uses the current reply target and keeps any typed draft
 
 ## Location
@@ -120,7 +122,7 @@ they are. For building and testing, see [DEVELOPMENT.md](DEVELOPMENT.md).
 - Light only, no colour or font settings
 - Built by hand in Compose: `ui/theme` holds the palette, type, line icons, and components (sky band, buttons, pills, fields, generated pattern avatars for chats without a photo, sheets, dialogs)
 - Things to tap that are drawn smaller than 48 dp keep 48 dp of room around them
-- Motion: quick enough not to wait for, slow enough to follow. Small changes take about 160 ms (bars fading between chat, search and selection; the menu growing in from the message's side; the jump button); chat rows fade in and move with a soft spring; scrolling to a message glides only the last 12 rows. Pages slide in 280 ms (`AppRoot`)
+- Motion: quick enough not to wait for, slow enough to follow. Small changes take about 160 ms (bars fading between chat, search and selection; the menu growing from the tapped bubble; the jump button); chat rows fade in and move with a soft spring; scrolling to a message glides only the last 12 rows. Pages slide in 280 ms (`AppRoot`)
 
 ## Security
 

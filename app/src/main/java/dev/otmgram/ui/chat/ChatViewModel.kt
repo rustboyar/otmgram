@@ -128,8 +128,14 @@ class ChatViewModel @Inject constructor(
 
     /** Sends the picked media; photos in [film], which is then offered first next time. */
     fun sendMedia(caption: String, quality: SendQuality, film: FilmLook.Stock?) {
-        outgoing.sendMedia(caption, quality, film)
+        mentions.dismiss()
+        outgoing.sendMedia(composer.takeCaption(caption), quality, film)
         if (film != null) lasting.launch { appSettings.setLastFilm(film) }
+    }
+
+    fun sendFiles(caption: String) {
+        mentions.dismiss()
+        outgoing.sendFiles(composer.takeCaption(caption))
     }
 
     /** Voice message being played, anywhere in the app. */

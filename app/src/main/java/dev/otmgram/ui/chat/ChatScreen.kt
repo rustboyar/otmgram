@@ -27,14 +27,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -64,7 +61,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ClipEntry
@@ -106,7 +103,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChatScreen(
     onBack: () -> Unit,
@@ -121,10 +117,10 @@ fun ChatScreen(
     val header by viewModel.header.collectAsStateWithLifecycle()
     val recording by viewModel.recording.collectAsStateWithLifecycle()
     val liveShare by viewModel.location.live.collectAsStateWithLifecycle()
-    var attaching by rememberSaveable { mutableStateOf(false) }
     var choosingLocation by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val haptics = LocalHapticFeedback.current
+    var menuOrigin by remember { mutableStateOf<Offset?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val rows by viewModel.rows.collectAsStateWithLifecycle()
     // Not read here: only the playing voice message's controls read it, so playback redraws them alone.
@@ -240,12 +236,6 @@ fun ChatScreen(
 
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
-    // The keyboard and the sticker picker take turns: the keyboard opening closes the picker,
-    // and so does back.
-    val inputFocus = remember { FocusRequester() }
-    val imeVisible = WindowInsets.isImeVisible
-    LaunchedEffect(imeVisible) { if (imeVisible) viewModel.stickers.close() }
-    BackHandler(enabled = viewModel.stickers.isOpen && !selecting && !searching, onBack = viewModel.stickers::close)
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), viewModel.outgoing::pickFiles)
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKED_MEDIA), viewModel.outgoing::pickMedia)
     // A refused permission says what it's for, with the way to the settings where it can be
@@ -279,7 +269,9 @@ fun ChatScreen(
     }
 
     Box(modifier.fillMaxSize().paper()) {
-        Column(Modifier.fillMaxSize().imePadding()) {
+        // While composing, ComposerPanels handles the keyboard and navigation insets.
+        val insets = if (selecting || searching || recording != null) Modifier.imePadding().navigationBarsPadding() else Modifier
+        Column(Modifier.fillMaxSize().then(insets)) {
             val barMode = when {
                 selecting -> BarMode.Selecting
                 searching -> BarMode.Searching
@@ -356,7 +348,10 @@ fun ChatScreen(
                                     MessageBubble(
                                         message,
                                         audio = audio,
-                                        onClick = { viewModel.openMenu(message) },
+                                        onClick = { origin ->
+                                            menuOrigin = origin
+                                            viewModel.openMenu(message)
+                                        },
                                         onLongClick = {
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                             viewModel.startSelecting(listOf(message))
@@ -392,7 +387,10 @@ fun ChatScreen(
                                     MessageBubble(
                                         row.shown,
                                         audio = NO_AUDIO,
-                                        onClick = { viewModel.openMenu(row.main, row.messages) },
+                                        onClick = { origin ->
+                                            menuOrigin = origin
+                                            viewModel.openMenu(row.main, row.messages)
+                                        },
                                         onLongClick = {
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                             viewModel.startSelecting(row.messages)
@@ -459,46 +457,36 @@ fun ChatScreen(
                 }
                 searching -> FindStepper(results, search.index, search.query.orEmpty(), onStep = search::step)
                 current != null -> RecordingBar(current, onCancel = viewModel::cancelVoice, onSend = viewModel::sendVoice)
-                else -> InputBar(
-                    readText = { viewModel.composer.text },
-                    onTextChange = viewModel::type,
-                    mentions = { viewModel.mentions.candidates },
-                    onMention = viewModel::mention,
-                    composer = viewModel.composer.mode,
-                    chatTitle = title,
-                    stickersOpen = viewModel.stickers.isOpen,
-                    onCancel = viewModel.composer::cancel,
-                    onSend = { viewModel.composer.send() },
-                    onSendLater = {
-                        keyboard?.hide()
-                        viewModel.askSendLater()
+                else -> ComposerPanels(
+                    stickers = viewModel.stickers,
+                    hasDraft = { viewModel.composer.text.isNotEmpty() },
+                    onSendSticker = viewModel::sendSticker,
+                    onGallery = { pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                    onFile = { pickFiles.launch(arrayOf("*/*")) },
+                    onLocation = { choosingLocation = true },
+                    onVoice = {
+                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        if (granted) viewModel.startVoice() else requestMicrophone.launch(Manifest.permission.RECORD_AUDIO)
                     },
-                    onStickers = {
-                        if (viewModel.stickers.isOpen) {
-                            viewModel.stickers.close()
-                            inputFocus.requestFocus()
-                            keyboard?.show()
-                        } else {
+                ) { focus, onStickers, onAttach ->
+                    InputBar(
+                        readText = { viewModel.composer.text },
+                        onTextChange = viewModel::type,
+                        mentions = { viewModel.mentions.candidates },
+                        onMention = viewModel::mention,
+                        composer = viewModel.composer.mode,
+                        chatTitle = title,
+                        stickersOpen = viewModel.stickers.isOpen,
+                        onCancel = viewModel.composer::cancel,
+                        onSend = { viewModel.composer.send() },
+                        onSendLater = {
                             keyboard?.hide()
-                            viewModel.stickers.toggle()
-                        }
-                    },
-                    focus = inputFocus,
-                    onAttach = {
-                        keyboard?.hide()
-                        attaching = true
-                    },
-                    onRecordVideoNote = { onRecordVideoNote(viewModel.chatId) },
-                )
-            }
-            if (!selecting && !searching && current == null) {
-                viewModel.stickers.tabs?.let { tabs ->
-                    StickerPicker(
-                        tabs = tabs,
-                        selected = viewModel.stickers.selected,
-                        stickers = viewModel.stickers.stickers,
-                        onSelectTab = viewModel.stickers::select,
-                        onSend = viewModel::sendSticker,
+                            viewModel.askSendLater()
+                        },
+                        onStickers = onStickers,
+                        focus = focus,
+                        onAttach = onAttach,
+                        onRecordVideoNote = { onRecordVideoNote(viewModel.chatId) },
                     )
                 }
             }
@@ -509,28 +497,6 @@ fun ChatScreen(
         }
     }
 
-    if (attaching) {
-        AttachSheet(
-            onGallery = {
-                attaching = false
-                pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-            },
-            onFile = {
-                attaching = false
-                pickFiles.launch(arrayOf("*/*"))
-            },
-            onLocation = {
-                attaching = false
-                choosingLocation = true
-            },
-            onVoice = {
-                attaching = false
-                val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                if (granted) viewModel.startVoice() else requestMicrophone.launch(Manifest.permission.RECORD_AUDIO)
-            },
-            onDismiss = { attaching = false },
-        )
-    }
     if (choosingLocation) {
         LaunchedEffect(Unit) { if (hasLocationPermission(context)) viewModel.location.locate() }
         LocationSheet(
@@ -569,12 +535,13 @@ fun ChatScreen(
     }
     val outgoing = viewModel.outgoing
     if (outgoing.files.isNotEmpty()) {
-        FilesPreviewScreen(outgoing.files, title, onSend = outgoing::sendFiles, onDismiss = outgoing::cancelFiles)
+        FilesPreviewScreen(outgoing.files, title, viewModel.composer.initialCaption, onSend = viewModel::sendFiles, onDismiss = outgoing::cancelFiles)
     }
     if (outgoing.media.isNotEmpty()) {
         val quality by viewModel.sendQuality.collectAsStateWithLifecycle()
         MediaPreviewScreen(
             outgoing.media, title, quality, outgoing.sizes,
+            initialCaption = viewModel.composer.initialCaption,
             onSend = viewModel::sendMedia, onDismiss = outgoing::cancelMedia,
             films = viewModel.films,
             lastFilm = viewModel.lastFilm.collectAsStateWithLifecycle().value,
@@ -584,6 +551,7 @@ fun ChatScreen(
         LaunchedEffect(menu.message.id) { viewModel.watchReactors(menu.message.id) }
         MessageMenuOverlay(
             menu = menu,
+            origin = menuOrigin,
             onReact = { viewModel.react(menu.message, it) },
             onReply = { viewModel.reply(menu.message) },
             onEdit = { viewModel.edit(menu.message) },

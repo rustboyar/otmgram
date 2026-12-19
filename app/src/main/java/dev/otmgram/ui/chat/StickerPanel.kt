@@ -17,8 +17,12 @@ class StickerPanel(
     private val loadStickers: suspend (StickerTab) -> List<Sticker>,
     private val onError: (Exception) -> Unit,
 ) {
-    /** Tabs of the picker, or null while it's closed. */
-    var tabs by mutableStateOf<List<StickerTab>?>(null)
+    // Open immediately, even while the first request is in flight. Keep the last contents
+    // through the closing animation so they don't flash back to a loading spinner.
+    var isOpen by mutableStateOf(false)
+        private set
+
+    var tabs by mutableStateOf<List<StickerTab>>(emptyList())
         private set
 
     var selected by mutableStateOf<StickerTab?>(null)
@@ -28,8 +32,6 @@ class StickerPanel(
     var stickers by mutableStateOf<List<Sticker>?>(null)
         private set
 
-    val isOpen: Boolean get() = tabs != null
-
     private var loading: Job? = null
 
     /** Opens the picker on its first tab, or closes it. */
@@ -38,16 +40,22 @@ class StickerPanel(
             close()
             return
         }
-        scope.launch {
+        isOpen = true
+        tabs = emptyList()
+        selected = null
+        stickers = null
+        loading = scope.launch {
             guarded {
-                val loaded = loadTabs()
-                tabs = loaded
-                loaded.firstOrNull()?.let(::select)
+                tabs = loadTabs()
+                val first = tabs.firstOrNull()
+                selected = first
+                stickers = if (first == null) emptyList() else loadStickers(first)
             }
         }
     }
 
     fun select(tab: StickerTab) {
+        if (!isOpen) return
         selected = tab
         stickers = null
         loading?.cancel()
@@ -55,7 +63,7 @@ class StickerPanel(
     }
 
     fun close() {
-        tabs = null
+        isOpen = false
         loading?.cancel()
     }
 
@@ -65,6 +73,7 @@ class StickerPanel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (tabs.isEmpty()) isOpen = false else stickers = emptyList()
             onError(e)
         }
     }

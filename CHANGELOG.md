@@ -5,6 +5,16 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+### Added
+- Tap the arrow above stickers to expand or collapse the picker
+- Photos, videos and files start with your draft as their caption. Cancelling keeps the original draft. Sending includes the reply and mentions
+
+### Changed
+- The reply bar opens and closes smoothly, the camera changes into Send as you type, and reactions pulse when you add them
+- The message menu opens from the bubble you tapped. On smaller screens, tap Who reacted to see the names
+- The paperclip sits inside the empty message field and fades away as you type. With a draft, open stickers for the paperclip or hold the sticker button to attach directly
+- Stickers and attachments slide into the same space below the message field. Switching from the keyboard to stickers keeps the conversation in place
+
 ## 0.8.2 - 2026-12-20
 
 ### Added

@@ -5,6 +5,7 @@ import dev.otmgram.data.SizeEstimate
 import dev.otmgram.data.Sticker
 import dev.otmgram.data.StickerTab
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.advanceTimeBy
@@ -200,6 +201,23 @@ class ChatPartsTest {
         assertFalse(panel.isOpen)
     }
 
+    @Test
+    fun `closing while tabs load cancels the request and keeps the panel closed`() = runTest {
+        val panel = StickerPanel(
+            backgroundScope,
+            loadTabs = { delay(500); listOf(StickerTab(null, "Recent")) },
+            loadStickers = { error("should not load") },
+            onError = { throw it },
+        )
+        panel.toggle()
+        assertTrue(panel.isOpen)
+        runCurrent()
+        panel.close()
+        advanceTimeBy(600)
+        assertFalse(panel.isOpen)
+        assertTrue(panel.tabs.isEmpty())
+    }
+
     // Sending
 
     @Test
@@ -210,15 +228,18 @@ class ChatPartsTest {
             backgroundScope,
             backgroundScope,
             estimate = { SizeEstimate(10, 3, 5) },
-            prepareMedia = { _, caption, _, _ -> captions += caption; TdApi.InputMessageText() },
+            prepareMedia = { _, caption, _, _ -> captions += caption.text; TdApi.InputMessageText() },
             prepareFile = { _, _ -> TdApi.InputMessageText() },
-            send = { sent += it.size },
+            send = { items, reply ->
+                assertEquals(7L, reply)
+                sent += items.size
+            },
             onError = {},
         )
         queue.pickMedia(listOf("a", "b", "c"))
         runCurrent()
         assertEquals(SizeEstimate(10, 3, 5), queue.sizes)
-        queue.sendMedia("the view", SendQuality.HD)
+        queue.sendMedia(AttachmentCaption(TdApi.FormattedText("the view", emptyArray()), 7L), SendQuality.HD)
         assertTrue(queue.preparing)
         runCurrent()
         assertEquals(listOf("the view", "", ""), captions)
@@ -231,11 +252,13 @@ class ChatPartsTest {
     fun `a failed compression is reported and stops preparing`() = runTest {
         val errors = mutableListOf<Exception>()
         val queue = OutgoingQueue<String>(
-            backgroundScope, backgroundScope, { SizeEstimate(0, 0, 0) }, { _, _, _, _ -> error("decoder failed") }, { _, _ -> TdApi.InputMessageText() }, {}, { errors += it },
+            backgroundScope, backgroundScope, { SizeEstimate(0, 0, 0) }, { _, _, _, _ -> error("decoder failed") }, { _, _ -> TdApi.InputMessageText() }, { _, _ -> }, { errors += it },
         )
         queue.pickMedia(listOf("a"))
-        queue.sendMedia("", SendQuality.HD)
+        var restored = false
+        queue.sendMedia(AttachmentCaption(TdApi.FormattedText("view", emptyArray())) { restored = true }, SendQuality.HD)
         runCurrent()
+        assertTrue(restored)
         assertEquals(1, errors.size)
         assertFalse(queue.preparing)
     }

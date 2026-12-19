@@ -93,6 +93,46 @@ class DraftComposerTest {
     }
 
     @Test
+    fun `a caption preview leaves the reply draft intact until send and carries mentions`() = runTest {
+        val composer = composer()
+        val message = item(7, "question")
+        composer.reply(message)
+        composer.type("hi @le")
+        composer.mention(MentionCandidate(8, "Lea", null, null, null))
+        composer.save()
+        assertEquals("hi Lea ", composer.initialCaption)
+        assertEquals("hi Lea ", composer.text)
+        assertEquals(Composer.Reply(message), composer.mode)
+        val caption = composer.takeCaption("hi Lea again")
+        assertEquals("hi Lea again", caption.text.text)
+        assertEquals(8L, (caption.text.entities.single().type as TdApi.TextEntityTypeMentionName).userId)
+        assertEquals(7L, caption.replyTo)
+        assertEquals("", composer.text)
+        assertEquals(Composer.New, composer.mode)
+        assertNull(savedToTelegram.last())
+        caption.restore()
+        assertEquals("hi Lea again", composer.text)
+        assertEquals(Composer.Reply(message), composer.mode)
+        val another = composer.takeCaption("second attempt")
+        composer.type("newer draft")
+        another.restore()
+        assertEquals("newer draft", composer.text)
+    }
+
+    @Test
+    fun `clearing a caption keeps unsent text and attaching during an edit leaves the edit alone`() = runTest {
+        val composer = composer("draft")
+        composer.takeCaption("")
+        assertEquals("draft", composer.text)
+        composer.edit(item(9, "original"))
+        assertEquals("", composer.initialCaption)
+        composer.takeCaption("new caption")
+        assertEquals("original", composer.text)
+        composer.cancel()
+        assertEquals("draft", composer.text)
+    }
+
+    @Test
     fun `a sticker consumes the reply once and keeps the text and mentions`() = runTest {
         val composer = composer()
         val replies = mutableListOf<Long?>()

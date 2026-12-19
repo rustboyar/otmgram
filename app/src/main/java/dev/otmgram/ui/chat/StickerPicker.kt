@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,6 +48,7 @@ import dev.otmgram.data.StickerTab
 import dev.otmgram.ui.theme.DialogTags
 import dev.otmgram.ui.theme.FullScreenDialog
 import dev.otmgram.ui.theme.Hairline
+import dev.otmgram.ui.theme.IconBtn
 import dev.otmgram.ui.theme.LoadingScreen
 import dev.otmgram.ui.theme.Otm
 import dev.otmgram.ui.theme.OtmIcons
@@ -62,6 +64,9 @@ fun StickerPicker(
     stickers: List<Sticker>?,
     onSelectTab: (StickerTab) -> Unit,
     onSend: (Sticker) -> Unit,
+    onAttach: (() -> Unit)?,
+    expanded: Boolean,
+    onExpand: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sendLabel = stringResource(R.string.send)
@@ -77,28 +82,40 @@ fun StickerPicker(
             onDismiss = { previewing = null },
         )
     }
-    Column(modifier.fillMaxWidth().height(PICKER_HEIGHT).background(Otm.Sheet).navigationBarsPadding()) {
+    Column(modifier.fillMaxWidth().background(Otm.Sheet).navigationBarsPadding()) {
         Hairline()
-        LazyRow(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(tabs, key = { it.setId ?: 0 }) { tab ->
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (tab == selected) Otm.Haze else Color.Transparent)
-                        .selectable(selected = tab == selected, onClick = { onSelectTab(tab) }, role = Role.Tab)
-                        .semantics { contentDescription = tab.title }
-                        .testTag("stickerTab-${tab.title}"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val cover = tab.cover
-                    when {
-                        tab.setId == null -> Icon(OtmIcons.Clock, tab.title, tint = Otm.SlateDeep, modifier = Modifier.size(22.dp))
-                        cover != null -> StickerView(cover.toMedia(), Modifier.size(30.dp), animate = false)
-                        else -> Text(tab.title.take(2), style = OtmType.Secondary, color = Otm.SlateDeep, maxLines = 1, overflow = TextOverflow.Clip)
+        Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            LazyRow(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(tabs, key = { it.setId ?: 0 }) { tab ->
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (tab == selected) Otm.Haze else Color.Transparent)
+                            .selectable(selected = tab == selected, onClick = { onSelectTab(tab) }, role = Role.Tab)
+                            .semantics { contentDescription = tab.title }
+                            .testTag("stickerTab-${tab.title}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val cover = tab.cover
+                        when {
+                            tab.setId == null -> Icon(OtmIcons.Clock, tab.title, tint = Otm.SlateDeep, modifier = Modifier.size(22.dp))
+                            cover != null -> StickerView(cover.toMedia(), Modifier.size(30.dp), animate = false)
+                            else -> Text(tab.title.take(2), style = OtmType.Secondary, color = Otm.SlateDeep, maxLines = 1, overflow = TextOverflow.Clip)
+                        }
                     }
                 }
             }
+            if (onAttach != null) {
+                IconBtn(OtmIcons.Attach, stringResource(R.string.attach), onAttach, tint = Otm.SlateDeep, tag = "stickerAttach")
+            }
+            IconBtn(
+                if (expanded) OtmIcons.ChevronDown else OtmIcons.ChevronUp,
+                stringResource(if (expanded) R.string.stickers_collapse else R.string.stickers_expand),
+                onExpand,
+                tint = Otm.SlateDeep,
+                tag = "resizeStickers",
+            )
         }
         Hairline()
         when {
@@ -161,6 +178,5 @@ private fun StickerPreview(sticker: Sticker, onSend: () -> Unit, onDismiss: () -
     }
 }
 
-private val PICKER_HEIGHT = 330.dp
 private val PREVIEW_SIZE = 220.dp
 private val STICKER_CELL = 68.dp
