@@ -2,11 +2,14 @@ package dev.otmgram.data
 
 import dev.otmgram.testing.CHAT_ID
 import dev.otmgram.testing.FakeTelegram
+import dev.otmgram.testing.TestStrings
 import dev.otmgram.testing.chat
 import dev.otmgram.testing.error
 import dev.otmgram.testing.message
 import dev.otmgram.testing.messages
 import dev.otmgram.testing.user
+import dev.otmgram.ui.chat.ItemCache
+import dev.otmgram.ui.chat.toItems
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -79,6 +82,19 @@ class ChatSessionTest {
     }
 
     @Test
+    fun `a sticker can reply to a message or be sent on its own`() = runTest {
+        td.on<TdApi.SendMessage> { message(1) }
+        val session = open()
+        val sticker = Sticker(19, StickerKind.Image, 512, 512, null, "👋")
+        session.sendSticker(sticker, replyToMessageId = 30)
+        session.sendSticker(sticker)
+        val (reply, plain) = td.sent<TdApi.SendMessage>()
+        assertEquals(30L, (reply.replyTo as TdApi.InputMessageReplyToMessage).messageId)
+        assertEquals("👋", (reply.inputMessageContent as TdApi.InputMessageSticker).emoji)
+        assertEquals(null, plain.replyTo)
+    }
+
+    @Test
     fun `scheduling sends at the time, and a scheduled message can go now or later`() = runTest {
         td.on<TdApi.SendMessage> { message(1) }
         td.on<TdApi.EditMessageSchedulingState> { TdApi.Ok() }
@@ -104,6 +120,88 @@ class ChatSessionTest {
         visible.value = true
         runCurrent()
         assertEquals(2, td.sent<TdApi.OpenChat>().size)
+    }
+
+    @Test
+    fun `view tracking resumes on scrolling back and on reopening the chat`() = runTest {
+        val visible = MutableStateFlow(true)
+        val session = ChatSession(td, CHAT_ID, backgroundScope, visible)
+        runCurrent()
+        session.setVisibleMessages(setOf(10, 20))
+        session.setVisibleMessages(setOf(20, 30))
+        session.setVisibleMessages(setOf(10, 20))
+        visible.value = false
+        runCurrent()
+        session.setVisibleMessages(setOf(30))
+        assertEquals(3, td.sent<TdApi.ViewMessages>().size)
+        visible.value = true
+        runCurrent()
+        assertEquals(listOf(listOf(10L, 20L), listOf(30L), listOf(10L), listOf(30L)), td.sent<TdApi.ViewMessages>().map { it.messageIds.toList() })
+        assertTrue(td.requests.dropLast(1).last() is TdApi.OpenChat)
+    }
+
+    @Test
+    fun `only new unread reactions actually on screen are marked seen`() = runTest {
+        val session = open()
+        session.setVisibleMessages(setOf(20))
+        val unread = arrayOf(TdApi.UnreadReaction(TdApi.ReactionTypeEmoji("🔥"), TdApi.MessageSenderUser(2), false))
+        td.emit(TdApi.UpdateMessageUnreadReactions(999, 20, unread, 1))
+        td.emit(TdApi.UpdateMessageUnreadReactions(CHAT_ID, 30, unread, 1))
+        td.emit(TdApi.UpdateMessageUnreadReactions(CHAT_ID, 20, unread, 1))
+        td.emit(TdApi.UpdateMessageUnreadReactions(CHAT_ID, 20, emptyArray(), 0))
+        runCurrent()
+        session.setVisibleMessages(emptySet())
+        td.emit(TdApi.UpdateMessageUnreadReactions(CHAT_ID, 20, unread, 1))
+        runCurrent()
+        assertEquals(listOf(20L, 20L), td.sent<TdApi.ViewMessages>().map { it.messageIds.single() })
+    }
+
+    @Test
+    fun `live reaction changes reach cached bubbles, the menu and the next toggle`() = runTest {
+        td.on<TdApi.AddMessageReaction> { TdApi.Ok() }
+        td.on<TdApi.RemoveMessageReaction> { TdApi.Ok() }
+        val session = open()
+        val cache = ItemCache()
+        fun chips() = session.history.value.toItems(false, TestStrings, cache).first().reactions
+        assertTrue(chips().isEmpty())
+        session.toggleReaction(30, "🔥")
+        assertEquals(30L, td.sent<TdApi.AddMessageReaction>().single().messageId)
+        val type = TdApi.ReactionTypeEmoji("🔥")
+        val sender = TdApi.MessageSenderUser(9)
+        val reaction = TdApi.MessageReaction(type, 2, true, null, arrayOf(sender, TdApi.MessageSenderUser(1)))
+        val info = message(30, reactions = listOf(reaction)).interactionInfo
+        td.emit(TdApi.UpdateMessageInteractionInfo(CHAT_ID, 30, info))
+        td.emit(TdApi.UpdateMessageInteractionInfo(999, 30, null))
+        runCurrent()
+        val chip = chips().single()
+        assertTrue(chip.isChosen)
+        assertEquals(2, chip.count)
+        assertEquals("User9", chip.reactors.first().name)
+        assertEquals(sender to type, session.reactors(30).first())
+        assertTrue(td.sent<TdApi.GetMessageAddedReactions>().isEmpty())
+        session.toggleReaction(30, "🔥")
+        assertEquals(30L, td.sent<TdApi.RemoveMessageReaction>().single().messageId)
+
+        td.emit(TdApi.UpdateMessageInteractionInfo(CHAT_ID, 30, null))
+        runCurrent()
+        assertTrue(chips().isEmpty())
+        assertTrue(session.reactors(30).isEmpty())
+    }
+
+    @Test
+    fun `the menu uses the full list when allowed and recent senders if that fails`() = runTest {
+        val type = TdApi.ReactionTypeEmoji("👍")
+        val recent = TdApi.MessageSenderUser(2)
+        val earlier = TdApi.MessageSenderUser(3)
+        val reaction = TdApi.MessageReaction(type, 2, false, null, arrayOf(recent))
+        history = listOf(message(30, reactions = listOf(reaction)).apply { interactionInfo.reactions.canGetAddedReactions = true })
+        val session = open()
+        td.on<TdApi.GetMessageAddedReactions> {
+            TdApi.AddedReactions(2, arrayOf(TdApi.AddedReaction(type, recent, false, 2), TdApi.AddedReaction(type, earlier, false, 1)), "")
+        }
+        assertEquals(listOf(recent to type, earlier to type), session.reactors(30))
+        td.on<TdApi.GetMessageAddedReactions> { error() }
+        assertEquals(listOf(recent to type), session.reactors(30))
     }
 
     @Test

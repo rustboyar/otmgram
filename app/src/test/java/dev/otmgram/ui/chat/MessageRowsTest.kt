@@ -33,6 +33,19 @@ class MessageRowsTest {
     }
 
     @Test
+    fun `reply targets one selected bubble including the caption of an album`() {
+        val message = item(5)
+        val caption = inAlbum(4, caption = "here")
+        val rows = buildRows(listOf(message, caption, inAlbum(3), item(2).copy(isService = true)), null)
+        assertEquals(message, rows.replyTarget(setOf(5L)))
+        assertEquals(caption, rows.replyTarget(setOf(3L, 4L)))
+        assertEquals(null, rows.replyTarget(setOf(3L, 4L, 5L)))
+        assertEquals(null, rows.replyTarget(setOf(3L)))
+        assertEquals(null, rows.replyTarget(setOf(2L)))
+        assertEquals(null, rows.replyTarget(setOf(1L)))
+    }
+
+    @Test
     fun `a day divider sits above each day's first message`() {
         val rows = buildRows(listOf(item(3, NOON_2026_10_23 + DAY), item(2, NOON_2026_10_23), item(1, NOON_2026_10_23)), unread = null)
         assertEquals(listOf("m3", "day", "m2", "m1", "day"), rows.labels())
@@ -58,6 +71,7 @@ class MessageRowsTest {
         // Album 6 has one message here; the others aren't loaded.
         assertEquals(listOf("m5", "a(3+4)", "m2", "m1", "day"), rows.labels())
         assertTrue(rows[1].has(3))
+        assertEquals(setOf(5L, 4L, 3L, 2L, 1L), rows.messageIds())
     }
 
     @Test

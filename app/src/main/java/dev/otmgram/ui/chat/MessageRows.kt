@@ -67,6 +67,27 @@ internal val ListRow.newest: MessageItem?
         else -> null
     }
 
+/** Every visible message, including the album's main message even when it isn't the row key. */
+internal fun List<ListRow>.messageIds(): Set<Long> = buildSet {
+    for (row in this@messageIds) {
+        when (row) {
+            is ListRow.Message -> add(row.message.id)
+            is ListRow.Album -> row.messages.mapTo(this) { it.id }
+            else -> Unit
+        }
+    }
+}
+
+/** Reply to one selected bubble, using the same message as its tap menu for an album. */
+internal fun List<ListRow>.replyTarget(selected: Set<Long>): MessageItem? {
+    val id = selected.firstOrNull() ?: return null
+    return when (val row = firstOrNull { it.has(id) }) {
+        is ListRow.Message -> row.message.takeIf { selected.size == 1 && !it.isService }
+        is ListRow.Album -> row.main.takeIf { row.messages.size == selected.size && row.messages.all { it.id in selected } }
+        else -> null
+    }
+}
+
 /** Whether this row shows the message [id]. */
 internal fun ListRow.has(id: Long): Boolean = when (this) {
     is ListRow.Message -> message.id == id

@@ -27,7 +27,7 @@ they are. For building and testing, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 - Chat types: private chats and groups. No channels, no forum topics (forum groups show as one history)
 - Links, @mentions and "forwarded from" headers don't lead to other chats: web links open in the browser, everything else is plain text
-- Not planned: calls, stories, secret chats, several accounts, premium custom emoji (they show as plain emoji)
+- Calls within Otmgram, stories, secret chats and several accounts are outside the app’s scope. Inline custom emoji appear as plain emoji.
 
 ## Telegram connection
 
@@ -46,11 +46,11 @@ they are. For building and testing, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Chats
 
-- Paged history; reply, forward (to the folder's chats only; with the sender's name hidden they go as copies, `forwardMessages(sendCopy)`, which may also leave captions out, `removeCaption`), edit (text, or the caption of photos, videos, GIFs and voice messages), delete (for me or for everyone), reactions, copy, select several. A tap on a message opens its menu, a long press starts selecting
-- Reactions: up to three who reacted show by face on the chip (`recentSenderIds`, when they're all of them), else the count; the menu lists who reacted with what (`getMessageAddedReactions` in groups, else the message's recent ones)
+- Paged history; reply, forward (to the folder's chats only; with the sender's name hidden they go as copies, `forwardMessages(sendCopy)`, which may also leave captions out, `removeCaption`), edit (text, or the caption of photos, videos, GIFs and voice messages), delete (for me or for everyone), reactions, copy, select several. A tap on a message opens its menu, a long press starts selecting. The selection bar offers Reply for one message or album when TDLib allows it
+- Reaction chips show faces when all senders are known and there are at most three (`recentSenderIds`). Otherwise they show the count. The open menu follows `updateMessageInteractionInfo` and lists who reacted with what using `getMessageAddedReactions` when allowed, or the recent senders.
 - While the app is in the background, an open chat is closed for Telegram (`closeChat`; reopened on return), as an open chat gets all its updates, and the chat list stops reloading (`AppVisibility`); the process lives for days with Instant notifications
 - A chat opens where it was left, while the app runs (`ChatPositions`: the message at the bottom of the screen and its offset; loaded with the newest pages if it's within 4, else around it, as a jump). Left at the newest, or for the first time, it opens at the first unread message, else at the newest
-- Messages are marked as read as they show on screen (`viewMessages`). Groups show the sender's name above the first of their messages in a row and their picture beside the last (a row ends at a day's line)
+- Messages are marked as read as they show on screen (`viewMessages`), including every message in an album. TDLib tracks reactions for recently viewed messages in open chats, so scrolling back or reopening a chat reports them again. Groups show the sender's name above the first of their messages in a row and their picture beside the last (a row ends at a day's line)
 - Find in chat (`searchChatMessages`), stepping through highlighted matches
 - Mentions (`Mentions.kt`): an "@" typed at the start or after a space, in a group, lists matching members (`searchChatMembers`, without you) over the input bar. A pick puts in "@username", which Telegram finds in the text itself, or the name, which `DraftComposer` links to the person (`textEntityTypeMentionName`) where it still is when sent
 - Jumping to a message that isn't loaded (a search result, a pinned or replied-to one) loads the messages around it in its place, in one request, as Telegram does; scrolling loads more either way, and ↓ goes back to the newest. Meanwhile new messages aren't added (they'd leave a gap); sending something brings the newest back. The list glides to the message jumped to (from far away it jumps close first, so the glide stays short); it's then marked for 2.5 s: a band across the row, a ring round the bubble and a small bounce. While scrolling, the day of the top row floats over the list
@@ -68,6 +68,7 @@ they are. For building and testing, see [DEVELOPMENT.md](DEVELOPMENT.md).
 - Voice messages: waveform with progress, one shared player (`AudioPlayer`); a tap or drag on the waveform jumps there (starting it there if it wasn't playing), and 1× / 1.5× / 2× is kept for the next ones
 - Round videos: play muted in place (their sound not decoded), clipped to a circle; a tap turns the sound on and grows it (190 → 280 dp), scrolled into view
 - GIFs loop muted in place
+- A standalone animated emoji (`messageAnimatedEmoji`) uses the sticker renderer when its file is ready. The original emoji stays available for copying, editing and previews.
 - Stickers: WEBP, TGS (Lottie, merge paths on); WEBM shows its still thumbnail (Android's decoders don't support its transparency)
 - Downloads: photos, round videos, stickers, avatars and video thumbnails once their message is on screen; videos, voice messages and GIFs on tap (voice then plays, a GIF then loops; a tap stops the download); files on tap. A download started for a message on screen is cancelled when its message scrolls away unfinished. A size limit in Settings (`optimizeStorage`, at start and after each check)
 - Received files: name, size, progress; open in another app (FileProvider); "Save to Downloads" in the message menu; audio files show as files
@@ -82,7 +83,7 @@ they are. For building and testing, see [DEVELOPMENT.md](DEVELOPMENT.md).
 - Voice: recorded as OGG/Opus (MediaRecorder) with its level sampled for the waveform; under 0.7 s is dropped
 - Film looks for photos sent: tungsten's core (Rust, github.com/ian-te/tungsten, MIT, pinned in `film/Cargo.toml`) behind a small JNI bridge (`film/`, built by `scripts/build-film.sh`), called through `core/media/FilmLook`. The glow is pooled once from the photo at 2560 px (`FilmLook.Mask`), then the preview (1100 px), the strip's squares and the photo sent are developed with it, so the preview is what's sent. Several can develop with one mask at once (tungsten shares it between threads since 2931482); closing it waits for those running. Photos with a film go as JPEG at most 2560 px, Original too (Telegram keeps photos no larger); videos and GIFs go as they are. The send preview starts at None; the last film used is offered first (`AppSettings.lastFilm`)
 - Round videos: their own screen, front camera (mirrored) or back with CameraX, switchable while recording (one `VideoCapture` for the screen and a persistent recording, rebound to the other camera), cropped to 480×480 by Media3 Transformer, at most 60 s
-- Sticker picker: recent stickers and installed sets, shown still; a long press previews one, animated
+- Sticker picker: recent stickers and installed sets, shown still; a long press previews one, animated. Sending a sticker uses the current reply target and keeps any typed draft
 
 ## Location
 

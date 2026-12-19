@@ -262,7 +262,7 @@ private fun Bubble(
 ) {
     val outgoing = message.isOutgoing
     val media = message.media
-    val bare = media?.isBare == true && message.text.isEmpty() && message.replyTo == null
+    val bare = message.replyTo == null && (message.animatedEmoji != null || (media?.isBare == true && message.text.isEmpty()))
     // Pictures sit close to the bubble's edge; text gets the usual padding.
     val framed = media?.isFramed == true
     val failed = message.status == MessageStatus.Failed
@@ -342,7 +342,13 @@ private fun Bubble(
                 onCancelUpload = onCancelUpload,
             )
         }
-        if (message.text.isNotEmpty()) {
+        if (message.animatedEmoji != null) {
+            StickerView(
+                message.animatedEmoji,
+                Modifier.size(96.dp).semantics { contentDescription = message.text }.testTag("animatedEmoji"),
+                fallbackEmoji = message.text,
+            )
+        } else if (message.text.isNotEmpty()) {
             val context = LocalContext.current
             var revealed by rememberSaveable(message.id) { mutableStateOf(emptySet<Int>()) }
             var confirmLink by rememberSaveable { mutableStateOf<String?>(null) }

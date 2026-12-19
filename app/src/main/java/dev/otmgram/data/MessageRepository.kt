@@ -110,6 +110,8 @@ class ChatSession internal constructor(
     private var reachedEnd = true
     private val loadLock = Mutex()
     private var version = 0L
+    private var visibleIds = emptySet<Long>()
+    private var foreground = true
 
     private val _history = MutableStateFlow(ChatHistory())
     val history: StateFlow<ChatHistory> = _history.asStateFlow()
@@ -137,7 +139,10 @@ class ChatSession internal constructor(
         // open chat gets all its updates, which a busy group sends around the clock.
         scope.launch {
             visible.drop(1).collect { shown ->
+                foreground = shown
                 td.sendIgnoringResult(if (shown) TdApi.OpenChat(chatId) else TdApi.CloseChat(chatId))
+                // Closing a chat clears TDLib's list of messages to refresh reactions for.
+                if (shown) markViewed(visibleIds)
             }
         }
     }
@@ -246,9 +251,9 @@ class ChatSession internal constructor(
         send(textContent(text), replyToMessageId, sendAt)
     }
 
-    suspend fun sendSticker(sticker: Sticker) {
+    suspend fun sendSticker(sticker: Sticker, replyToMessageId: Long? = null) {
         val input = TdApi.InputSticker(TdApi.InputFileId(sticker.fileId), null, sticker.width, sticker.height)
-        send(TdApi.InputMessageSticker(input, sticker.emoji))
+        send(TdApi.InputMessageSticker(input, sticker.emoji), replyToMessageId)
     }
 
     suspend fun sendLocation(latitude: Double, longitude: Double, accuracy: Double) {
@@ -352,16 +357,26 @@ class ChatSession internal constructor(
      * Who reacted to a message, with what: all of them where Telegram lists them (groups), else
      * those the message knows of, the most recent.
      */
-    suspend fun reactors(messageId: Long): List<Pair<TdApi.MessageSender, TdApi.ReactionType>> = try {
-        td.send(TdApi.GetMessageAddedReactions(chatId, messageId, null, "", REACTORS_LIMIT)).reactions.map { it.senderId to it.type }
-    } catch (e: TdException) {
-        td.send(TdApi.GetMessage(chatId, messageId)).interactionInfo?.reactions?.reactions.orEmpty()
-            .flatMap { reaction -> reaction.recentSenderIds.map { it to reaction.type } }
+    suspend fun reactors(messageId: Long): List<Pair<TdApi.MessageSender, TdApi.ReactionType>> {
+        val reactions = messages[messageId]?.interactionInfo?.reactions ?: return emptyList()
+        if (reactions.canGetAddedReactions) {
+            try {
+                return td.send(TdApi.GetMessageAddedReactions(chatId, messageId, null, "", REACTORS_LIMIT)).reactions.map { it.senderId to it.type }
+            } catch (e: TdException) {
+                // Fall back to the recent senders already on the message.
+            }
+        }
+        return reactions.reactions.flatMap { reaction -> reaction.recentSenderIds.map { it to reaction.type } }
     }
 
-    suspend fun setReaction(messageId: Long, emoji: String, chosen: Boolean) {
+    /** The menu or bubble can predate an update from another device. Toggle the current choice. */
+    suspend fun toggleReaction(messageId: Long, emoji: String) {
+        val message = messages[messageId] ?: return
+        val chosen = message.interactionInfo?.reactions?.reactions.orEmpty().any {
+            it.isChosen && (it.type as? TdApi.ReactionTypeEmoji)?.emoji == emoji
+        }
         val type = TdApi.ReactionTypeEmoji(emoji)
-        if (chosen) {
+        if (!chosen) {
             td.send(TdApi.AddMessageReaction(chatId, messageId, type, false, true))
         } else {
             td.send(TdApi.RemoveMessageReaction(chatId, messageId, type))
@@ -400,9 +415,15 @@ class ChatSession internal constructor(
         return messageId in messages
     }
 
-    /** Marks messages shown on screen as read. */
-    suspend fun markViewed(messageIds: List<Long>) {
-        td.send(TdApi.ViewMessages(chatId, messageIds.toLongArray(), TdApi.MessageSourceChatHistory(), false))
+    /** TDLib tracks reactions for only the most recently viewed messages. Report them again on return. */
+    fun setVisibleMessages(ids: Set<Long>) {
+        val entered = ids - visibleIds
+        visibleIds = ids
+        if (foreground) markViewed(entered)
+    }
+
+    private fun markViewed(ids: Set<Long>) {
+        if (ids.isNotEmpty()) td.sendIgnoringResult(TdApi.ViewMessages(chatId, ids.toLongArray(), TdApi.MessageSourceChatHistory(), false))
     }
 
     private fun concernsThisChat(update: TdApi.Update): Boolean = when (update) {
@@ -412,6 +433,7 @@ class ChatSession internal constructor(
         is TdApi.UpdateMessageContent -> update.chatId == chatId
         is TdApi.UpdateMessageEdited -> update.chatId == chatId
         is TdApi.UpdateMessageInteractionInfo -> update.chatId == chatId
+        is TdApi.UpdateMessageUnreadReactions -> update.chatId == chatId
         is TdApi.UpdateDeleteMessages -> update.chatId == chatId
         is TdApi.UpdateChatReadOutbox -> update.chatId == chatId
         else -> false
@@ -461,9 +483,18 @@ class ChatSession internal constructor(
                 messages[update.messageId]?.editDate = update.editDate
             }
             is TdApi.UpdateMessageInteractionInfo -> {
-                messages[update.messageId]?.interactionInfo = update.interactionInfo
+                val message = messages[update.messageId] ?: return
+                message.interactionInfo = update.interactionInfo
                 // Who reacted, by name and face.
                 resolveSoon()
+            }
+            is TdApi.UpdateMessageUnreadReactions -> {
+                // A reaction can arrive while its message stays on screen. Counts and choices
+                // come separately in UpdateMessageInteractionInfo.
+                if (foreground && update.messageId in visibleIds && update.unreadReactions.isNotEmpty()) {
+                    markViewed(setOf(update.messageId))
+                }
+                return
             }
             is TdApi.UpdateDeleteMessages -> {
                 // Messages only evicted from TDLib's cache still exist.

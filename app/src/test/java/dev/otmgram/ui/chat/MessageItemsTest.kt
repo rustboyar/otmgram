@@ -2,8 +2,10 @@ package dev.otmgram.ui.chat
 
 import dev.otmgram.data.ChatHistory
 import dev.otmgram.data.SenderPhoto
+import dev.otmgram.data.StickerKind
 import dev.otmgram.testing.NOON_2026_10_23
 import dev.otmgram.testing.TestStrings
+import dev.otmgram.testing.file
 import dev.otmgram.testing.message
 import dev.otmgram.testing.text
 import org.drinkless.tdlib.TdApi
@@ -126,6 +128,32 @@ class MessageItemsTest {
         ).toItems(isGroup = true, TestStrings)
         assertEquals(QuoteThumbnail(11, null), items[1].replyTo?.thumbnail)
         assertEquals(QuoteThumbnail(21, null, round = true), items[0].replyTo?.thumbnail)
+    }
+
+    @Test
+    fun `a single emoji keeps its text while the animation becomes available`() {
+        val content = TdApi.MessageAnimatedEmoji(TdApi.AnimatedEmoji(), "🔥")
+        val original = message(1, content)
+        val history = history(message(2, replyTo = 1), original)
+        val cache = ItemCache()
+        val before = history.toItems(false, TestStrings, cache)
+        assertEquals("🔥", before.first().replyTo?.text)
+        assertEquals("🔥", before.last().text)
+        assertFalse(before.last().isMediaPlaceholder)
+        assertNull(before.last().animatedEmoji)
+
+        val sticker = TdApi.Sticker().apply {
+            sticker = file(7)
+            format = TdApi.StickerFormatTgs()
+            emoji = "🔥"
+        }
+        original.content = TdApi.MessageAnimatedEmoji(TdApi.AnimatedEmoji().apply { this.sticker = sticker }, "🔥")
+        val item = history.toItems(false, TestStrings, cache).last()
+        assertEquals(7, item.animatedEmoji?.fileId)
+        assertEquals(StickerKind.Lottie, item.animatedEmoji?.kind)
+        assertEquals("🔥", item.text)
+        assertTrue(item.hasEditableText)
+        assertNull(item.media) // Editing it changes the text, never a caption.
     }
 
     @Test

@@ -3,6 +3,7 @@ package dev.otmgram.ui.chat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.otmgram.core.td.TdException
 import org.drinkless.tdlib.TdApi
 
 /** Selecting several messages to copy, forward or delete. */
@@ -34,6 +35,12 @@ class ChatSelection(
 
     fun clear() {
         selected = emptySet()
+    }
+
+    suspend fun canReply(messageId: Long): Boolean = try {
+        properties(messageId).canBeReplied
+    } catch (e: TdException) {
+        false // The message may have disappeared while selected.
     }
 
     /** Text of the selected messages, oldest first, for the clipboard. */

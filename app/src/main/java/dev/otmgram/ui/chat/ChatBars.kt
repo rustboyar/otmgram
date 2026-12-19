@@ -16,8 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,10 +58,20 @@ private fun BottomBar(overNavigationBar: Boolean = true, content: @Composable Co
 }
 
 @Composable
-internal fun SelectionBar(count: Int, onCancel: () -> Unit, onCopy: () -> Unit) {
+internal fun SelectionBar(selection: ChatSelection, rows: List<ListRow>, onReply: (MessageItem) -> Unit, onCopy: () -> Unit) {
+    val selected = selection.selected
+    val count = selected.size
+    val target = remember(rows, selected) { rows.replyTarget(selected) }
+    var canReply by remember(selection, target?.id) { mutableStateOf(false) }
+    LaunchedEffect(selection, target?.id) {
+        if (target != null) canReply = selection.canReply(target.id)
+    }
     ScreenBarFrame {
-        IconBtn(OtmIcons.Close, stringResource(R.string.selection_cancel), onCancel, tag = "cancelSelection")
+        IconBtn(OtmIcons.Close, stringResource(R.string.selection_cancel), selection::clear, tag = "cancelSelection")
         Text(pluralStringResource(R.plurals.selected_count, count, count), style = OtmType.BarTitle, color = Otm.Ink, modifier = Modifier.weight(1f).padding(start = 4.dp).testTag("selectedCount"))
+        if (target != null && canReply) {
+            IconBtn(OtmIcons.Reply, stringResource(R.string.action_reply), { onReply(target) }, tint = Otm.SlateDeep, tag = "replySelected")
+        }
         IconBtn(OtmIcons.Copy, stringResource(R.string.action_copy), onCopy, tint = Otm.Meta, tag = "copySelected")
     }
 }
@@ -189,30 +202,25 @@ internal fun InputBar(
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = 8.dp, top = 8.dp, bottom = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(top = 8.dp, bottom = 10.dp),
             verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            IconBtn(OtmIcons.Attach, stringResource(R.string.attach), onAttach, tint = Otm.Meta, tag = "attach")
+            IconBtn(
+                if (stickersOpen) OtmIcons.Keyboard else OtmIcons.Smile,
+                if (stickersOpen) stringResource(R.string.keyboard) else stringResource(R.string.stickers),
+                onStickers,
+                tint = if (stickersOpen) Otm.SlateDeep else Otm.Meta,
+                tag = "stickers",
+            )
             PillField(
                 value = text,
                 onValueChange = onTextChange,
                 placeholder = if (chatTitle.isEmpty()) stringResource(R.string.composer_message) else stringResource(R.string.composer_write_to, chatTitle),
                 maxLines = 5,
                 bordered = true,
-                trailing = {
-                    IconBtn(
-                        if (stickersOpen) OtmIcons.Keyboard else OtmIcons.Smile,
-                        if (stickersOpen) stringResource(R.string.keyboard) else stringResource(R.string.stickers),
-                        onStickers,
-                        tint = if (stickersOpen) Otm.SlateDeep else Otm.Meta,
-                        size = 40.dp,
-                        tag = "stickers",
-                    )
-                },
                 modifier = Modifier.weight(1f).focusRequester(focus).testTag("input"),
             )
-            Box(Modifier.size(4.dp))
+            IconBtn(OtmIcons.Attach, stringResource(R.string.attach), onAttach, tint = Otm.Meta, tag = "attach")
             if (text.isBlank() && composer !is Composer.Edit) {
                 IconBtn(OtmIcons.CircleCamera, stringResource(R.string.record_video_note), onRecordVideoNote, tint = Otm.SlateDeep, background = Otm.Tile, tag = "recordVideoNote")
             } else {

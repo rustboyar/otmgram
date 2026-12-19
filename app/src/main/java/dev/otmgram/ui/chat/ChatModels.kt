@@ -71,6 +71,8 @@ data class MessageItem(
     val sender: MessageSender? = null,
     /** The newest of consecutive messages from [sender]: its avatar shows beside it. */
     val showAvatar: Boolean = false,
+    /** A single emoji is still text for copying, editing and replies. */
+    val animatedEmoji: MessageMedia.Sticker? = null,
 )
 
 /** The sender of a group message: a person, or a chat posting as itself. */

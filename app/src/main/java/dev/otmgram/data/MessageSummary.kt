@@ -24,6 +24,7 @@ fun TdApi.MessageContent.summary(strings: Strings): String {
         if (caption.text.isEmpty()) kind else strings.get(R.string.summary_with_caption, kind, caption.text)
     return when (val content = this) {
         is TdApi.MessageText -> content.text.text
+        is TdApi.MessageAnimatedEmoji -> content.emoji
         is TdApi.MessagePhoto -> withCaption(kind(R.string.summary_photo), content.caption)
         is TdApi.MessageVideo -> withCaption(kind(R.string.summary_video), content.caption)
         is TdApi.MessageVoiceNote -> withCaption(kind(R.string.summary_voice), content.caption)

@@ -93,6 +93,40 @@ class DraftComposerTest {
     }
 
     @Test
+    fun `a sticker consumes the reply once and keeps the text and mentions`() = runTest {
+        val composer = composer()
+        val replies = mutableListOf<Long?>()
+        composer.reply(item(7, "question"))
+        composer.type("hi @le")
+        composer.mention(MentionCandidate(8, "Lea", null, null, null))
+        composer.sendSticker { replies += it }
+        assertEquals(Composer.New, composer.mode)
+        assertEquals("hi Lea ", composer.text)
+        composer.sendSticker { replies += it }
+        composer.send()
+        runCurrent()
+        assertEquals(listOf(7L, null), replies)
+        assertEquals(Composer.New to "hi Lea", sent.single())
+        assertEquals(8L, (sentFormatted.single().entities.single().type as TdApi.TextEntityTypeMentionName).userId)
+    }
+
+    @Test
+    fun `a refused sticker restores its reply unless the composer has moved on`() = runTest {
+        val composer = composer()
+        val first = item(7, "question")
+        val next = item(8, "another")
+        composer.reply(first)
+        composer.sendSticker { error("refused") }
+        runCurrent()
+        assertEquals(Composer.Reply(first), composer.mode)
+        composer.sendSticker { error("refused") }
+        composer.reply(next)
+        runCurrent()
+        assertEquals(Composer.Reply(next), composer.mode)
+        assertEquals(2, errors.size)
+    }
+
+    @Test
     fun `nothing is sent blank, but a caption can be removed`() = runTest {
         val composer = composer()
         composer.type("   ")

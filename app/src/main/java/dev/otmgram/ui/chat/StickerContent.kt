@@ -1,22 +1,24 @@
 package dev.otmgram.ui.chat
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.airbnb.lottie.LottieComposition
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.rememberLottieComposition
 import dev.otmgram.core.log.AppLog
 import dev.otmgram.data.StickerKind
-import dev.otmgram.ui.media.TdImage
 import dev.otmgram.ui.media.rememberDownloadedPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -26,36 +28,35 @@ import java.io.IOException
 import java.util.zip.GZIPInputStream
 
 @Composable
-fun StickerView(media: MessageMedia.Sticker, modifier: Modifier = Modifier, animate: Boolean = true) {
-    when (media.kind) {
-        StickerKind.Image -> TdImage(media.fileId, null, modifier, contentScale = ContentScale.Fit)
-        StickerKind.Lottie -> {
-            val path = rememberDownloadedPath(media.fileId)
-            Box(modifier) { path?.let { LottieSticker(it, animate, Modifier.fillMaxSize()) } }
-        }
-        // Android's decoders don't support transparent video: show the still thumbnail.
-        StickerKind.Video -> TdImage(media.thumbnailFileId, null, modifier, contentScale = ContentScale.Fit)
-    }
-}
-
-/** TGS stickers are gzipped Lottie animations; a broken or oversized one stays blank. */
-@Composable
-private fun LottieSticker(path: String, animate: Boolean, modifier: Modifier = Modifier) {
-    val json by produceState<String?>(null, path) {
-        value = withContext(Dispatchers.IO) { readTgs(File(path)) }
-    }
-    Box(modifier) {
-        // Only create the composition once loaded: an empty placeholder one breaks the animation.
-        json?.let { loaded ->
-            val composition by rememberLottieComposition(LottieCompositionSpec.JsonString(loaded))
-            // Telegram stickers use merge paths, which Lottie disables by default.
-            if (animate) {
-                LottieAnimation(composition, iterations = LottieConstants.IterateForever, enableMergePaths = true, modifier = Modifier.fillMaxSize())
-            } else {
-                LottieAnimation(composition, progress = { 0f }, enableMergePaths = true, modifier = Modifier.fillMaxSize())
+fun StickerView(media: MessageMedia.Sticker, modifier: Modifier = Modifier, animate: Boolean = true, fallbackEmoji: String? = null) {
+    // Android's decoders don't support transparent video: show the still thumbnail.
+    val fileId = if (media.kind == StickerKind.Video) media.thumbnailFileId else media.fileId
+    Box(modifier, contentAlignment = Alignment.Center) {
+        key(fileId) {
+            val path = fileId?.let { rememberDownloadedPath(it) }
+            val composition = if (path != null && media.kind == StickerKind.Lottie) rememberTgs(path) else null
+            when {
+                path != null && media.kind != StickerKind.Lottie ->
+                    AsyncImage(File(path), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                // Telegram stickers use merge paths, which Lottie disables by default.
+                composition != null && animate ->
+                    LottieAnimation(composition, iterations = LottieConstants.IterateForever, enableMergePaths = true, modifier = Modifier.fillMaxSize())
+                composition != null ->
+                    LottieAnimation(composition, progress = { 0f }, enableMergePaths = true, modifier = Modifier.fillMaxSize())
+                fallbackEmoji != null -> Text(fallbackEmoji, fontSize = 56.sp)
             }
         }
     }
+}
+
+/** TGS stickers are gzipped Lottie animations. Keep the emoji visible until the animation is ready. */
+@Composable
+private fun rememberTgs(path: String): LottieComposition? {
+    val json by produceState<String?>(null, path) {
+        value = withContext(Dispatchers.IO) { readTgs(File(path)) }
+    }
+    val loaded = json ?: return null
+    return rememberLottieComposition(LottieCompositionSpec.JsonString(loaded)).value
 }
 
 /** The animation's JSON, or null if the file is broken or unpacks to more than [TGS_MAX_BYTES]. */

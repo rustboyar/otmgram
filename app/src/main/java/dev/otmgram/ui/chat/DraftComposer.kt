@@ -119,6 +119,23 @@ class DraftComposer(
         }
     }
 
+    /** A sticker uses the reply once, leaving any typed text, mentions or edit in place. */
+    fun sendSticker(send: suspend (replyToMessageId: Long?) -> Unit) {
+        val reply = mode as? Composer.Reply
+        val draft = text
+        if (reply != null) mode = Composer.New
+        scope.launch {
+            try {
+                send(reply?.message?.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (reply != null && mode == Composer.New && text == draft) mode = reply
+                onError(e)
+            }
+        }
+    }
+
     fun reply(message: MessageItem) {
         mode = Composer.Reply(message)
     }

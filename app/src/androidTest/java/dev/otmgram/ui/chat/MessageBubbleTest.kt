@@ -1,5 +1,6 @@
 package dev.otmgram.ui.chat
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.otmgram.data.StickerKind
 import dev.otmgram.ui.theme.OtmgramTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -38,10 +40,11 @@ class MessageBubbleTest {
         onDiscard: () -> Unit = {},
         onMenu: () -> Unit = {},
         onSelect: () -> Unit = {},
+        reactions: () -> List<ReactionChip> = { message.reactions },
     ) = compose.setContent {
         OtmgramTheme {
             MessageBubble(
-                message, audio = { null }, onClick = onMenu, onLongClick = onSelect, onReactionClick = {}, onOpenMedia = {}, onPlayVoice = VoiceActions.None,
+                message.copy(reactions = reactions()), audio = { null }, onClick = onMenu, onLongClick = onSelect, onReactionClick = {}, onOpenMedia = {}, onPlayVoice = VoiceActions.None,
                 onVideoNoteSound = {}, selecting = selecting, selected = selected, onToggleSelected = onToggle,
                 onRetry = onRetry, onDiscard = onDiscard,
             )
@@ -60,6 +63,28 @@ class MessageBubbleTest {
         node.performTouchInput { longClick() }
         assertEquals(1, menus)
         assertEquals(1, selects)
+    }
+
+    @Test
+    fun emojiStaysVisibleWithoutAStickerPreview() {
+        val sticker = MessageMedia.Sticker(7, StickerKind.Video, 100, 100, thumbnailFileId = null)
+        show(item(text = "🔥").copy(animatedEmoji = sticker))
+        compose.onNodeWithText("🔥").assertIsDisplayed()
+        compose.onNodeWithContentDescription("🔥").assertIsDisplayed()
+    }
+
+    @Test
+    fun reactionAppearsChangesAndDisappearsOnTheSameMessage() {
+        val reactions = mutableStateOf(emptyList<ReactionChip>())
+        show(item(), reactions = { reactions.value })
+        val chip = compose.onNodeWithTag("reaction-🔥")
+        chip.assertDoesNotExist()
+        compose.runOnIdle { reactions.value = listOf(ReactionChip("🔥", "🔥", 1, true)) }
+        chip.assertIsDisplayed()
+        compose.runOnIdle { reactions.value = listOf(ReactionChip("🔥", "🔥", 2, false)) }
+        compose.onNodeWithText(" 2").assertIsDisplayed()
+        compose.runOnIdle { reactions.value = emptyList() }
+        chip.assertDoesNotExist()
     }
 
     @Test

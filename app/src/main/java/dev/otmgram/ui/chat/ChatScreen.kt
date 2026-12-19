@@ -85,7 +85,9 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.otmgram.R
 import dev.otmgram.core.media.AudioState
 import dev.otmgram.ui.ProfileRoute
@@ -152,11 +154,23 @@ fun ChatScreen(
     }
     // Save the draft when the app goes to the background: the process may not come back.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.composer.save() }
-    // Mark messages on screen as read.
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Long } }
-            .distinctUntilChanged()
-            .collect(viewModel::onMessagesVisible)
+    // Wait for the initial scroll before marking anything read. Report the visible rows
+    // again when returning from another screen, even if the list hasn't moved.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(listState, lifecycle, viewModel) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                snapshotFlow {
+                    if (!viewModel.positioned) return@snapshotFlow emptySet<Long>()
+                    val visible = listState.layoutInfo.visibleItemsInfo.mapNotNull { item ->
+                        rows.getOrNull(item.index)?.takeIf { it.key == item.key }
+                    }
+                    visible.messageIds()
+                }.collect(viewModel::onMessagesVisible)
+            } finally {
+                viewModel.onMessagesVisible(emptySet())
+            }
+        }
     }
     // Follow new messages if the previous newest one was at the bottom (several can arrive
     // at once, e.g. an album), and always after sending. Saved, so coming back from the
@@ -187,7 +201,7 @@ fun ChatScreen(
             // The list starts at the bottom: move the line up to the top, if there's room.
             val line = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
             if (line != null) listState.scrollToItem(index, -(listState.layoutInfo.viewportSize.height - line.size - topMargin))
-            viewModel.opened(listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Long })
+            viewModel.opened()
         }
     }
     // Open where the chat was left.
@@ -196,7 +210,7 @@ fun ChatScreen(
             val index = rows.indexOfFirst { it.has(position.messageId) }
             if (index < 0) return@LaunchedEffect
             listState.scrollToItem(index, position.offset)
-            viewModel.opened(listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Long })
+            viewModel.opened()
         }
     }
     // Remember where it's left: the message (or album, keyed by its newest) at the bottom of the screen.
@@ -274,8 +288,9 @@ fun ChatScreen(
             AnimatedContent(barMode, transitionSpec = { fadeIn(tween(QUICK_MS)) togetherWith fadeOut(tween(QUICK_MS)) }, label = "topBar") { mode ->
                 when (mode) {
                     BarMode.Selecting -> SelectionBar(
-                        count = selection.size,
-                        onCancel = viewModel.selection::clear,
+                        selection = viewModel.selection,
+                        rows = rows,
+                        onReply = viewModel::reply,
                         onCopy = {
                             val text = viewModel.selection.text()
                             scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, text))) }
@@ -566,6 +581,7 @@ fun ChatScreen(
         )
     }
     viewModel.menu?.let { menu ->
+        LaunchedEffect(menu.message.id) { viewModel.watchReactors(menu.message.id) }
         MessageMenuOverlay(
             menu = menu,
             onReact = { viewModel.react(menu.message, it) },

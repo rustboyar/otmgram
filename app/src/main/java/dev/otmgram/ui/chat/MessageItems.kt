@@ -6,6 +6,7 @@ import dev.otmgram.data.ChatHistory
 import dev.otmgram.data.eventNote
 import dev.otmgram.data.isService
 import dev.otmgram.data.summary
+import dev.otmgram.data.toSticker
 import dev.otmgram.ui.format.localDay
 import org.drinkless.tdlib.TdApi
 import java.time.ZoneId
@@ -24,7 +25,13 @@ internal val MessageItem.hasEditableText: Boolean
  * content object across updates ([ItemCache]): TDLib gives a message a new content object
  * when it changes, so the same object means the same parts.
  */
-internal class ContentParts(val media: MessageMedia?, val text: String?, val spans: List<TextSpan>, val link: LinkCard?)
+internal class ContentParts(
+    val media: MessageMedia?,
+    val text: String?,
+    val spans: List<TextSpan>,
+    val link: LinkCard?,
+    val animatedEmoji: MessageMedia.Sticker?,
+)
 
 /**
  * The parts worked out on the last pass, by content object: a new message or reaction then
@@ -56,6 +63,7 @@ internal fun ChatHistory.toItems(isGroup: Boolean, strings: Strings, cache: Item
             val media = message.toMedia()
             ContentParts(
                 media = media,
+                animatedEmoji = (message.content as? TdApi.MessageAnimatedEmoji)?.animatedEmoji?.sticker?.toSticker()?.toMedia(),
                 text = when {
                     message.isService -> null // Names who did it: not by content alone.
                     media != null -> message.content.caption()
@@ -97,7 +105,8 @@ internal fun ChatHistory.toItems(isGroup: Boolean, strings: Strings, cache: Item
             },
             text = parts.text ?: message.eventNote(strings) { senderNames[it] },
             media = media,
-            isMediaPlaceholder = media == null && message.content !is TdApi.MessageText && !message.isService,
+            animatedEmoji = parts.animatedEmoji,
+            isMediaPlaceholder = media == null && message.content !is TdApi.MessageText && message.content !is TdApi.MessageAnimatedEmoji && !message.isService,
             spans = parts.spans,
             link = parts.link,
             albumId = message.mediaAlbumId,

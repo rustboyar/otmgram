@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -252,8 +253,6 @@ class ChatViewModel @Inject constructor(
         onError = ::showError,
     )
 
-    private val viewedIds = mutableSetOf<Long>()
-
     init {
         action {
             try {
@@ -318,12 +317,11 @@ class ChatViewModel @Inject constructor(
     /** Back to the newest messages after jumping to an older one. */
     fun returnToNewest() = action { session.returnToNewest() }
 
-    /** The chat is shown at [openAt] or [openPosition], with [visibleIds] on screen. */
-    fun opened(visibleIds: List<Long>) {
+    /** The chat is shown at [openAt] or [openPosition]. */
+    fun opened() {
         openAt = null
         openPosition = null
         positioned = true
-        onMessagesVisible(visibleIds)
     }
 
     /** Scrolled to [position]; null at the newest messages, where a chat opens anyway. */
@@ -332,11 +330,7 @@ class ChatViewModel @Inject constructor(
     }
 
     /** Called with the ids of messages currently on screen. */
-    fun onMessagesVisible(ids: List<Long>) {
-        if (!positioned) return
-        val new = ids.filter { viewedIds.add(it) }
-        if (new.isNotEmpty()) action { session.markViewed(new) }
-    }
+    fun onMessagesVisible(ids: Set<Long>) = session.setVisibleMessages(ids)
 
     /** "3 members", "online", "last seen recently". */
     private suspend fun subtitle(chat: TdApi.Chat): String? = when (val type = chat.type) {
@@ -386,17 +380,22 @@ class ChatViewModel @Inject constructor(
                 canPin = properties.canBePinned,
                 isPinned = properties.canBePinned && pinned,
             )
-            if (message.reactions.isNotEmpty()) loadReactors(message.id)
         }
     }
 
-    /** Who reacted, into the open menu: quietly nothing if they can't be listed. */
-    private suspend fun loadReactors(messageId: Long) {
-        val reactors = try {
-            session.reactors(messageId)
-        } catch (e: TdException) {
-            return
+    /** Follow the open menu's message, cancelling a stale lookup if the reactions change. */
+    suspend fun watchReactors(messageId: Long) {
+        session.history.map { history ->
+            history.messages.find { it.id == messageId }?.interactionInfo?.reactions
+        }.distinctUntilChanged().collectLatest { reactions ->
+            val current = menu?.takeIf { it.message.id == messageId } ?: return@collectLatest
+            menu = current.copy(reactedBy = emptyList())
+            if (reactions != null) loadReactors(messageId)
         }
+    }
+
+    private suspend fun loadReactors(messageId: Long) {
+        val reactors = session.reactors(messageId)
         val names = session.history.value.senderNames
         val photos = session.history.value.senderPhotos
         val reactedBy = reactors.mapNotNull { (sender, type) ->
@@ -410,7 +409,7 @@ class ChatViewModel @Inject constructor(
             val photo = photos[key] ?: senderPhoto(sender)
             Reactor(MessageSender(key, name.orEmpty(), photo?.fileId, photo?.minithumbnail), emoji)
         }
-        menu = menu?.takeIf { it.message.id == messageId }?.copy(reactedBy = reactedBy)
+        menu?.takeIf { it.message.id == messageId }?.let { menu = it.copy(reactedBy = reactedBy) }
     }
 
     private suspend fun senderPhoto(sender: TdApi.MessageSender): SenderPhoto? = try {
@@ -457,18 +456,17 @@ class ChatViewModel @Inject constructor(
 
     fun react(message: MessageItem, emoji: String) {
         menu = null
-        val chosen = message.reactions.any { it.emoji == emoji && it.isChosen }
-        action { session.setReaction(message.id, emoji, chosen = !chosen) }
+        action { session.toggleReaction(message.id, emoji) }
     }
 
     fun toggleReaction(message: MessageItem, chip: ReactionChip) {
         val emoji = chip.emoji ?: return
-        action { session.setReaction(message.id, emoji, chosen = !chip.isChosen) }
+        action { session.toggleReaction(message.id, emoji) }
     }
 
     fun sendSticker(sticker: Sticker) {
         stickers.close()
-        action { session.sendSticker(sticker) }
+        composer.sendSticker { replyId -> session.sendSticker(sticker, replyToMessageId = replyId) }
     }
 
     /** Starts recording a voice message; the microphone permission must be granted. */
@@ -632,6 +630,8 @@ class ChatViewModel @Inject constructor(
 
     fun reply(message: MessageItem) {
         menu = null
+        selection.clear()
+        if (search.isOpen) search.close()
         composer.reply(message)
     }
 

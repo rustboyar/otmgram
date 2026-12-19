@@ -5,6 +5,17 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+### Added
+- Long-press a message or album to select it and reply from the top bar
+
+### Changed
+- Stickers are to the left of the message field and attachments to the right, with more room to type
+
+### Fixed
+- Sending a sticker as a reply now quotes the selected message and keeps any typed draft
+- A single animated emoji plays in the chat and shows as the emoji in replies and previews
+- Reactions refresh when you scroll back or return to a chat, including on albums. The list of who reacted updates while the menu is open
+
 ## 0.8.1 - 2026-11-04
 
 ### Added
