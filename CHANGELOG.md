@@ -5,6 +5,8 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+**Calls are experimental.** Audio and video passed local emulator tests. Calls with the official Telegram client still need testing on physical devices. For background ringing, choose Instant in Settings and allow notifications. Direct calls can reveal your IP address to the other participant.
+
 ### Added
 - Vote in polls and quizzes, update checklists, see inline custom emoji and read the quoted part of a reply
 - Reply with a voice message, round video, location or live location

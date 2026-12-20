@@ -20,7 +20,7 @@ Telegram.
   background (no Google services needed), or a regular check
 - Message text in notifications is off unless you turn it on, and never on the lock screen
 
-## In development after 0.8.4
+## New in 0.9.0
 
 - Polls, quizzes, interactive checklists, inline custom emoji and selected text in replies
 - Video streaming with seeking, photo edits, voice previews and a share target in Android
@@ -56,12 +56,12 @@ Otmgram's settings, and allow it to run in the background when it asks.
 Otmgram has no analytics, no ads and no crash reporting. It connects to:
 
 - **Telegram**, for everything to do with your account
-- **Your call partner** in development builds, when Telegram allows a direct connection. A direct connection can expose your IP address to the other participant
+- **Your call partner** when Telegram allows a direct connection. A direct connection can expose your IP address to the other participant
 - **[OpenFreeMap](https://openfreemap.org)**, for map tiles when a location is shown; message
   previews load only city-level tiles, so the server learns just the rough area
 - **YouTube, Instagram or TikTok**, only when you tap a link to play it
 
-In development builds, the optional conversation widget displays the chosen chat title on the home screen. Bookmarks store message IDs locally. Signing out clears both settings.
+The optional conversation widget displays the chosen chat title on the home screen. Bookmarks store message IDs locally. Signing out clears both settings.
 
 Its database is encrypted with a key kept in Android's Keystore. Logs stay on the phone,
 without message text or names, until you share them from Settings. More in
@@ -85,6 +85,6 @@ It bundles the Fraunces and Inter fonts, under the [SIL Open Font License](licen
 [tungsten](https://github.com/ian-te/tungsten)'s film looks (MIT, [licenses/](licenses/)), and
 builds on [TDLib](https://github.com/tdlib/td) (Boost Software License).
 
-Development builds include [NTgCalls 4.0.0-rc02](https://github.com/pytgcalls/ntgcalls/tree/v4.0.0-rc02)
+Otmgram includes [NTgCalls 4.0.0-rc02](https://github.com/pytgcalls/ntgcalls/tree/v4.0.0-rc02)
 for one-to-one calls. See the [LGPL v3](licenses/NTgCalls-LGPL-3.0.txt) and
 [third-party notices](licenses/NTgCalls-THIRD-PARTY-NOTICES.md).

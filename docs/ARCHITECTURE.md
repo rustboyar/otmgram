@@ -126,7 +126,7 @@ they are. For building and testing, see [DEVELOPMENT.md](DEVELOPMENT.md).
 - `CallNotifier` rings on the Calls channel when notifications are enabled. The lock screen hides the caller's name. Opening the alert shows the call screen. The user can also decline directly. Reliable background ringing needs an active connection such as Instant.
 - `CallService` runs in the foreground with microphone and optional camera access after user approval. It manages audio focus and routing. A minimized call stays active until ended from the screen, notification or remote endpoint.
 - TDLib negotiates the call and forwards signaling updates. `core/call/CallEngine` uses NTgCalls for audio and video, passing the negotiated key in memory and honoring `allowP2p`. A direct connection can reveal each participant's IP address to the other. The video renderer consumes I420 frames.
-- The opt-in emulator test exercises two local peers. Interoperability with Telegram on physical devices, network transitions, Bluetooth and background ringing still need testing before release.
+- The opt-in emulator test exercises two local peers. Interoperability with Telegram on physical devices, network transitions, Bluetooth and background ringing still need testing on real devices.
 
 ## Design
 
