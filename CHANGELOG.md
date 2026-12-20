@@ -5,6 +5,8 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+## 0.8.4 - 2026-12-20
+
 ### Fixed
 - Rich Telegram messages show their text in chat, quoted replies, the chat list and notifications. Previously they could appear as “Message”.
 
