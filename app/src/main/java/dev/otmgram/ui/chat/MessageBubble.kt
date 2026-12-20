@@ -372,9 +372,10 @@ private fun Bubble(
             var revealed by rememberSaveable(message.id) { mutableStateOf(emptySet<Int>()) }
             var confirmLink by rememberSaveable { mutableStateOf<String?>(null) }
             // Built again only when what it shows changes, not on every redraw of the bubble.
-            val text = remember(message.text, message.spans, selecting, highlight, revealed) {
+            val palette = Otm
+            val text = remember(palette, message.text, message.spans, selecting, highlight, revealed) {
                 messageText(
-                    message.text,
+                    palette, message.text,
                     // While selecting, taps select: no links.
                     if (selecting) message.spans.filter { it.kind !is SpanKind.Link && it.kind != SpanKind.Spoiler } else message.spans,
                     highlight,
@@ -499,7 +500,7 @@ fun SelectionMark(selected: Boolean, modifier: Modifier = Modifier) {
             .then(if (selected) Modifier.background(Otm.Slate) else Modifier.border(1.5.dp, Otm.InkFaint, CircleShape)),
         contentAlignment = Alignment.Center,
     ) {
-        if (selected) Icon(OtmIcons.Check, stringResource(R.string.message_selected), tint = Color.White, modifier = Modifier.size(15.dp))
+        if (selected) Icon(OtmIcons.Check, stringResource(R.string.message_selected), tint = Otm.OnSlate, modifier = Modifier.size(15.dp))
     }
 }
 
@@ -626,6 +627,7 @@ private fun Modifier.onLongPressFirst(onLongPress: () -> Unit) = pointerInput(on
 
 /** [text] with its links and formatting, spoilers hidden until tapped, and search matches. */
 private fun messageText(
+    palette: dev.otmgram.ui.theme.Palette,
     text: String,
     spans: List<TextSpan>,
     highlight: Highlight?,
@@ -646,25 +648,23 @@ private fun messageText(
         when (val kind = span.kind) {
             is SpanKind.Emoji -> Unit
             is SpanKind.Link -> addLink(
-                LinkAnnotation.Clickable("link", LINK_STYLE) { onLink(kind) },
+                LinkAnnotation.Clickable("link", TextLinkStyles(SpanStyle(color = palette.SlateDeep, textDecoration = TextDecoration.Underline))) { onLink(kind) },
                 span.start,
                 span.end,
             )
             SpanKind.Bold -> addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), span.start, span.end)
             SpanKind.Italic -> addStyle(SpanStyle(fontStyle = FontStyle.Italic), span.start, span.end)
             SpanKind.Strikethrough -> addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), span.start, span.end)
-            SpanKind.Code -> addStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = Otm.Haze), span.start, span.end)
+            SpanKind.Code -> addStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = palette.Haze), span.start, span.end)
             SpanKind.Spoiler -> if (i !in revealed) {
                 // A solid bar until tapped.
-                addStyle(SpanStyle(color = Otm.InkSoft, background = Otm.InkSoft), span.start, span.end)
+                addStyle(SpanStyle(color = palette.InkSoft, background = palette.InkSoft), span.start, span.end)
                 addLink(LinkAnnotation.Clickable("spoiler") { onReveal(i) }, span.start, span.end)
             }
         }
     }
-    if (highlight != null) highlight(text, highlight.query, if (highlight.current) Otm.MarkNow else Otm.Mark)
+    if (highlight != null) highlight(text, highlight.query, if (highlight.current) palette.MarkNow else palette.Mark)
 }
-
-private val LINK_STYLE = TextLinkStyles(SpanStyle(color = Otm.SlateDeep, textDecoration = TextDecoration.Underline))
 
 private val SENDER_AVATAR = 34.dp
 private val QUOTE_THUMBNAIL = 36.dp

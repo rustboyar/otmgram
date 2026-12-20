@@ -47,6 +47,13 @@ enum class SendQuality(@StringRes val label: Int) {
     Original(R.string.quality_original),
 }
 
+enum class Appearance(@StringRes val label: Int) {
+    System(R.string.appearance_auto),
+    Day(R.string.appearance_day),
+    Evening(R.string.appearance_evening),
+}
+
+private val APPEARANCE = stringPreferencesKey("appearance")
 private val NOTIFICATION_MODE = stringPreferencesKey("notification_mode")
 private val CHECK_INTERVAL = stringPreferencesKey("check_interval")
 private val COMPRESS = booleanPreferencesKey("compress_by_default")
@@ -62,6 +69,12 @@ class AppSettings @Inject constructor(
     @SettingsStore private val settings: DataStore<Preferences>,
 ) {
     /** Earlier versions had only intervals, "Never" among them, then Instant by push ("Push"). */
+    val appearance = settings.data.map { prefs -> Appearance.entries.find { it.name == prefs[APPEARANCE] } ?: Appearance.System }
+
+    suspend fun setAppearance(mode: Appearance) {
+        settings.edit { it[APPEARANCE] = mode.name }
+    }
+
     val notificationMode: Flow<NotificationMode> = settings.data.map { prefs ->
         val stored = prefs[NOTIFICATION_MODE]
         NotificationMode.entries.find { it.name == stored }

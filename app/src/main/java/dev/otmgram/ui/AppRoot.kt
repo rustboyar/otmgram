@@ -235,7 +235,7 @@ private inline fun <reified T : Any> NavGraphBuilder.screen(
 private fun Modifier.pageEdge() = drawBehind {
     val width = PAGE_EDGE.toPx()
     drawRect(
-        Brush.horizontalGradient(listOf(Color.Transparent, Otm.Ink.copy(alpha = 0.12f)), startX = -width, endX = 0f),
+        Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.12f)), startX = -width, endX = 0f),
         topLeft = Offset(-width, 0f),
         size = Size(width, size.height),
     )

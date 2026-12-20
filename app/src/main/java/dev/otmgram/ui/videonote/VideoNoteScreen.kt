@@ -220,12 +220,13 @@ private fun Recorder(
             Box(Modifier.size(RING_SIZE), contentAlignment = Alignment.Center) {
                 AndroidView({ previewView }, Modifier.size(PREVIEW_SIZE).clip(CircleShape).testTag("cameraPreview"))
                 val progress = (elapsedMs / (MAX_SECONDS * 1000f)).coerceIn(0f, 1f)
+                val palette = Otm
                 Canvas(Modifier.matchParentSize()) {
                     val stroke = 5.dp.toPx()
                     val inset = stroke / 2
-                    drawCircle(Otm.NightText.copy(alpha = 0.14f), radius = size.minDimension / 2 - inset, style = Stroke(stroke))
+                    drawCircle(palette.NightText.copy(alpha = 0.14f), radius = size.minDimension / 2 - inset, style = Stroke(stroke))
                     drawArc(
-                        Otm.Peach,
+                        palette.Peach,
                         startAngle = -90f,
                         sweepAngle = 360f * progress,
                         useCenter = false,

@@ -60,7 +60,7 @@ import dev.otmgram.ui.theme.SoftButton
 /** The panel below the bar reserves space for the keyboard and navigation bar. */
 @Composable
 private fun BottomBar(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.6f))) {
+    Column(Modifier.fillMaxWidth().background(Otm.OnSlate.copy(alpha = 0.6f))) {
         Hairline()
         content()
     }
@@ -281,7 +281,7 @@ internal fun InputBar(
                         if (shown == InputAction.Save) OtmIcons.Check else OtmIcons.Send,
                         if (shown == InputAction.Save) stringResource(R.string.save) else stringResource(R.string.send),
                         onSend,
-                        tint = Color.White,
+                        tint = Otm.OnSlate,
                         background = if (canSend) Otm.Slate else Otm.RidgeLight,
                         enabled = shown == action && canSend,
                         tag = "send",
@@ -336,15 +336,16 @@ internal fun RecordingBar(state: RecorderState, onCancel: () -> Unit, onSend: ()
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val palette = Otm
                 Canvas(Modifier.size(10.dp)) {
-                    drawCircle(Otm.Rose.copy(alpha = 0.25f), radius = size.minDimension)
-                    drawCircle(Otm.Rose)
+                    drawCircle(palette.Rose.copy(alpha = 0.25f), radius = size.minDimension)
+                    drawCircle(palette.Rose)
                 }
                 Text(formatDuration((state.elapsedMs / 1000).toInt()), style = OtmType.Body, color = Otm.Ink)
                 Waveform(levels.toList(), progress = 1f, played = Otm.Ridge, rest = Otm.Ridge, modifier = Modifier.weight(1f).height(24.dp), bars = LIVE_BARS)
             }
             IconBtn(OtmIcons.Pause, stringResource(R.string.voice_review), onReview, tint = Otm.Slate)
-            IconBtn(OtmIcons.Send, stringResource(R.string.voice_send), onSend, tint = Color.White, background = Otm.Slate, tag = "sendRecording")
+            IconBtn(OtmIcons.Send, stringResource(R.string.voice_send), onSend, tint = Otm.OnSlate, background = Otm.Slate, tag = "sendRecording")
         }
     }
 }
@@ -359,7 +360,7 @@ internal fun RecordingPreview(seconds: Int, playing: Boolean, onListen: () -> Un
             IconBtn(OtmIcons.Trash, stringResource(R.string.voice_discard), onCancel, tint = Otm.Error)
             IconBtn(if (playing) OtmIcons.Pause else OtmIcons.Play, stringResource(R.string.voice_listen), onListen)
             Text(formatDuration(seconds), color = Otm.Ink, modifier = Modifier.weight(1f))
-            IconBtn(OtmIcons.Send, stringResource(R.string.voice_send), onSend, tint = Color.White, background = Otm.Slate)
+            IconBtn(OtmIcons.Send, stringResource(R.string.voice_send), onSend, tint = Otm.OnSlate, background = Otm.Slate)
         }
     }
 }

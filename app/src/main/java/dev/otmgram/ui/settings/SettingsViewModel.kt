@@ -17,6 +17,7 @@ import dev.otmgram.core.log.LogArchive
 import dev.otmgram.core.td.TdException
 import dev.otmgram.core.td.TelegramClient
 import dev.otmgram.data.AppSettings
+import dev.otmgram.data.Appearance
 import dev.otmgram.data.AuthRepository
 import dev.otmgram.data.CacheLimit
 import dev.otmgram.data.CheckInterval
@@ -64,6 +65,11 @@ class SettingsViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val checkInterval = settings.checkInterval.stateIn(viewModelScope, SharingStarted.Eagerly, CheckInterval.Minutes15)
+    val appearance = settings.appearance.stateIn(viewModelScope, SharingStarted.Eagerly, Appearance.System)
+    fun setAppearance(mode: Appearance) {
+        viewModelScope.launch { settings.setAppearance(mode) }
+    }
+
     val notificationMode = settings.notificationMode.stateIn(viewModelScope, SharingStarted.Eagerly, NotificationMode.Interval)
 
     val sendQuality = settings.sendQuality.stateIn(viewModelScope, SharingStarted.Eagerly, SendQuality.HD)

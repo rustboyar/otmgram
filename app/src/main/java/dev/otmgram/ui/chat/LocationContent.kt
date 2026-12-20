@@ -130,10 +130,11 @@ fun LocatingBubble(modifier: Modifier = Modifier) {
 /** A slate dot with a soft halo, where the location is. */
 @Composable
 fun MapPin(modifier: Modifier = Modifier) {
+    val palette = Otm
     Canvas(modifier.size(44.dp)) {
-        drawCircle(Otm.Slate.copy(alpha = 0.18f))
+        drawCircle(palette.Slate.copy(alpha = 0.18f))
         drawCircle(Color.White, radius = 12.dp.toPx())
-        drawCircle(Otm.Slate, radius = 9.dp.toPx())
+        drawCircle(palette.Slate, radius = 9.dp.toPx())
     }
 }
 

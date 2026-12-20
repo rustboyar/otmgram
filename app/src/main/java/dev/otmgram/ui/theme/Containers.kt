@@ -118,7 +118,7 @@ fun Banner(icon: ImageVector, text: String, modifier: Modifier = Modifier, subti
     ) {
         Icon(icon, null, tint = Otm.Slate, modifier = Modifier.size(20.dp))
         Column(Modifier.weight(1f)) {
-            Text(text, style = OtmType.Preview.copy(fontWeight = if (subtitle != null) FontWeight.SemiBold else FontWeight.Normal), color = Color(0xFF4A5560))
+            Text(text, style = OtmType.Preview.copy(fontWeight = if (subtitle != null) FontWeight.SemiBold else FontWeight.Normal), color = Otm.InkSoft)
             subtitle?.let { Text(it, style = OtmType.Secondary, color = Otm.InkSoft) }
         }
         action?.invoke()
@@ -172,7 +172,7 @@ fun OtmSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Com
         scrimColor = Otm.Ink.copy(alpha = 0.28f),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         dragHandle = {
-            Box(Modifier.padding(top = 10.dp, bottom = 10.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFCBCFD3)))
+            Box(Modifier.padding(top = 10.dp, bottom = 10.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Otm.Outline))
         },
         modifier = modifier.then(DialogTags),
     ) {

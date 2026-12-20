@@ -385,7 +385,7 @@ private fun SendPreview(
                     bordered = true,
                     modifier = Modifier.weight(1f).testTag(captionTag),
                 )
-                IconBtn(OtmIcons.Send, stringResource(R.string.send), { onSend(caption) }, tint = Color.White, background = Otm.Slate, tag = sendTag)
+                IconBtn(OtmIcons.Send, stringResource(R.string.send), { onSend(caption) }, tint = Otm.OnSlate, background = Otm.Slate, tag = sendTag)
             }
         }
     }

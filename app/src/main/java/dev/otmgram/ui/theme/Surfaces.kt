@@ -55,15 +55,19 @@ import dev.otmgram.R
 /* Backgrounds and full-screen surfaces: paper, the sunrise, system bars. */
 
 /** Warm paper with a faint 3 dp grain: the background of every light screen. */
-fun Modifier.paper(): Modifier = drawWithCache {
-    val tile = 3.dp.toPx().toInt().coerceAtLeast(2)
-    val grain = ImageBitmap(tile, tile).also {
-        Canvas(it).drawCircle(Offset(tile / 2f, tile / 2f), 0.5.dp.toPx(), Paint().apply { color = Otm.Ink.copy(alpha = 0.035f) })
-    }
-    val brush = ShaderBrush(ImageShader(grain, TileMode.Repeated, TileMode.Repeated))
-    onDrawBehind {
-        drawRect(Otm.Paper)
-        drawRect(brush)
+@Composable
+fun Modifier.paper(): Modifier {
+    val colors = Otm
+    return drawWithCache {
+        val tile = 3.dp.toPx().toInt().coerceAtLeast(2)
+        val grain = ImageBitmap(tile, tile).also {
+            Canvas(it).drawCircle(Offset(tile / 2f, tile / 2f), 0.5.dp.toPx(), Paint().apply { color = colors.Ink.copy(alpha = 0.035f) })
+        }
+        val brush = ShaderBrush(ImageShader(grain, TileMode.Repeated, TileMode.Repeated))
+        onDrawBehind {
+            drawRect(colors.Paper)
+            drawRect(brush)
+        }
     }
 }
 
@@ -85,11 +89,13 @@ private val HERO_RIDGES = listOf(
 
 private fun ridgePaths(ridges: List<Pair<String, Color>>) = ridges.map { (d, color) -> PathParser().parsePathString(d).toPath() to color }
 
-private fun DrawScope.drawSunrise(paths: List<Pair<Path, Color>>, viewHeight: Float, sunX: Float, sunY: Float, sunR: Float, mist: Boolean) {
-    drawRect(Brush.verticalGradient(*SKY_COLORS))
+private fun DrawScope.drawSunrise(colors: Palette, paths: List<Pair<Path, Color>>, viewHeight: Float, sunX: Float, sunY: Float, sunR: Float, mist: Boolean) {
+    drawRect(if (colors.evening) Brush.verticalGradient(listOf(Color(0xFF101B2D), Color(0xFF33435E), Color(0xFF894F51))) else Brush.verticalGradient(*SKY_COLORS))
     val sx = size.width / 390f
     val sy = size.height / viewHeight
-    drawCircle(
+    if (colors.evening) {
+        drawCircle(Color(0xFFFFE6CC), sunR * sx * 0.31f, Offset(sunX * sx, sunY * sy * 0.76f))
+    } else drawCircle(
         Brush.radialGradient(
             0f to Color(0xFFFFF4E4), 0.5f to Color(0xCCFBDDBE), 1f to Color(0x00FBDDBE),
             center = Offset(sunX * sx, sunY * sy), radius = sunR * sx,
@@ -97,14 +103,14 @@ private fun DrawScope.drawSunrise(paths: List<Pair<Path, Color>>, viewHeight: Fl
         radius = sunR * sx, center = Offset(sunX * sx, sunY * sy),
     )
     val scale = Matrix().apply { scale(sx, sy) }
-    paths.forEach { (path, color) ->
+    paths.forEachIndexed { index, (path, color) ->
         val scaled = Path().apply { addPath(path) }.apply { transform(scale) }
-        drawPath(scaled, color)
+        drawPath(scaled, if (colors.evening) listOf(Color(0xFF465975), Color(0xFF2C415A), colors.Paper)[index] else color)
     }
     if (mist) {
         val top = size.height * 0.75f
         drawRect(
-            Brush.verticalGradient(0f to Otm.Paper.copy(alpha = 0f), 1f to Otm.Paper, startY = top, endY = size.height),
+            Brush.verticalGradient(0f to colors.Paper.copy(alpha = 0f), 1f to colors.Paper, startY = top, endY = size.height),
             topLeft = Offset(0f, top),
         )
     }
@@ -122,9 +128,10 @@ fun SkyBand(
     actions: @Composable RowScope.() -> Unit = {},
     content: (@Composable RowScope.() -> Unit)? = null,
 ) {
+    val colors = Otm
     val paths = remember { ridgePaths(BAND_RIDGES) }
     Box(modifier.fillMaxWidth()) {
-        Canvas(Modifier.matchParentSize()) { drawSunrise(paths, 96f, 292f, 66f, 30f, mist = false) }
+        Canvas(Modifier.matchParentSize()) { drawSunrise(colors, paths, 96f, 292f, 66f, 30f, mist = false) }
         Column {
             Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
             Row(
@@ -153,9 +160,10 @@ fun SkyBand(
 /** A tall sunrise for sign-in screens; the last ridge fades into the paper like mist. */
 @Composable
 fun Hero(height: Dp, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit = {}) {
+    val colors = Otm
     val paths = remember { ridgePaths(HERO_RIDGES) }
     Box(modifier.fillMaxWidth().height(height)) {
-        Canvas(Modifier.matchParentSize()) { drawSunrise(paths, 300f, 262f, 196f, 72f, mist = true) }
+        Canvas(Modifier.matchParentSize()) { drawSunrise(colors, paths, 300f, 262f, 196f, 72f, mist = true) }
         Box(Modifier.matchParentSize().statusBarsPadding(), content = content)
     }
 }
@@ -165,7 +173,7 @@ fun Hero(height: Dp, modifier: Modifier = Modifier, content: @Composable BoxScop
 fun Wordmark(modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("otmgram", style = OtmType.FolderName.copy(fontSize = 38.sp), color = Otm.Ink)
-        Text(stringResource(R.string.tagline), style = OtmType.Body, color = Color(0xFF4A5560))
+        Text(stringResource(R.string.tagline), style = OtmType.Body, color = Otm.InkSoft)
     }
 }
 
@@ -176,12 +184,13 @@ fun Wordmark(modifier: Modifier = Modifier) {
 @Composable
 private fun PlainDialogWindow() {
     val view = LocalView.current
-    DisposableEffect(view) {
+    val light = !Otm.evening
+    DisposableEffect(view, light) {
         val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
         window?.setDimAmount(0f)
         window?.let { WindowCompat.getInsetsController(it, view) }?.apply {
-            isAppearanceLightStatusBars = true
-            isAppearanceLightNavigationBars = true
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
         }
         onDispose {}
     }
@@ -194,14 +203,15 @@ private fun PlainDialogWindow() {
 @Composable
 fun DarkSystemBars() {
     val view = LocalView.current
-    DisposableEffect(view) {
+    val light = !Otm.evening
+    DisposableEffect(view, light) {
         val window = (view.context as? Activity)?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
         controller?.isAppearanceLightStatusBars = false
         controller?.isAppearanceLightNavigationBars = false
         onDispose {
-            controller?.isAppearanceLightStatusBars = true
-            controller?.isAppearanceLightNavigationBars = true
+            controller?.isAppearanceLightStatusBars = light
+            controller?.isAppearanceLightNavigationBars = light
         }
     }
 }

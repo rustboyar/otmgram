@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.otmgram.BuildConfig
 import dev.otmgram.R
 import dev.otmgram.core.log.LogArchive
+import dev.otmgram.data.Appearance
 import dev.otmgram.data.CacheLimit
 import dev.otmgram.data.MAX_HEADER_NAME
 import dev.otmgram.data.SendQuality
@@ -107,6 +108,16 @@ fun SettingsScreen(onBack: () -> Unit, onChangeFolder: () -> Unit, modifier: Mod
                             Title(stringResource(R.string.folder_title), stringResource(R.string.folder_card_description, name))
                         }
                         TextAction(stringResource(R.string.folder_change), onChangeFolder, Modifier.testTag("changeFolder"))
+                    }
+                }
+            }
+
+            Card {
+                val appearance by viewModel.appearance.collectAsStateWithLifecycle()
+                Title(stringResource(R.string.appearance_title), stringResource(R.string.appearance_hint))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Appearance.entries.forEach { option ->
+                        Chip(stringResource(option.label), option == appearance, { viewModel.setAppearance(option) }, Modifier.testTag("theme-${option.name}"))
                     }
                 }
             }
@@ -320,7 +331,7 @@ private fun StorageBar(usage: StorageUsage, modifier: Modifier = Modifier) {
     }
 }
 
-private val STORAGE_COLORS = mapOf(
+private val STORAGE_COLORS @Composable get() = mapOf(
     StorageKind.Videos to Otm.Ridge,
     StorageKind.Photos to Otm.Peach,
     StorageKind.Voice to Otm.ApricotDeep,

@@ -111,9 +111,9 @@ fun PrimaryButton(
         contentAlignment = Alignment.Center,
     ) {
         if (busy) {
-            CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.size(22.dp), color = Otm.OnSlate, strokeWidth = 2.dp)
         } else {
-            Text(text, style = OtmType.Button, color = Color.White)
+            Text(text, style = OtmType.Button, color = Otm.OnSlate)
         }
     }
 }
@@ -177,7 +177,7 @@ fun CountPill(count: Int, quiet: Boolean, modifier: Modifier = Modifier) {
         Text(
             if (count > 999) "999+" else count.toString(),
             style = OtmType.Time.copy(fontWeight = if (quiet) FontWeight.Medium else FontWeight.SemiBold),
-            color = if (quiet) Color(0xFF6E767E) else Otm.SlateDeep,
+            color = if (quiet) Otm.InkSoft else Otm.SlateDeep,
         )
     }
 }
@@ -271,10 +271,10 @@ fun OtmSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier:
         modifier = modifier,
         colors = SwitchDefaults.colors(
             checkedTrackColor = Otm.Slate,
-            checkedThumbColor = Color.White,
+            checkedThumbColor = Otm.OnSlate,
             checkedBorderColor = Otm.Slate,
             uncheckedTrackColor = Otm.Haze,
-            uncheckedThumbColor = Color.White,
+            uncheckedThumbColor = Otm.OnSlate,
             uncheckedBorderColor = Otm.Outline,
         ),
     )

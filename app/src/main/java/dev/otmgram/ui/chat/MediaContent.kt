@@ -226,6 +226,7 @@ private fun VideoNote(media: MessageMedia.VideoNote, onSound: () -> Unit, onLong
     // Grows while playing with sound, to be watched; back to its place in the chat after.
     val side by animateDpAsState(if (withSound) VIDEO_NOTE_PLAYING_SIZE else VIDEO_NOTE_SIZE, tween(VIDEO_NOTE_GROW_MS), label = "videoNoteSize")
     // Grown, all of it on screen.
+    val palette = Otm
     val inView = remember { BringIntoViewRequester() }
     LaunchedEffect(withSound) {
         if (!withSound) return@LaunchedEffect
@@ -241,9 +242,9 @@ private fun VideoNote(media: MessageMedia.VideoNote, onSound: () -> Unit, onLong
                 // While playing with sound, a ring shows how much has played.
                 if (withSound) {
                     val stroke = 3.dp.toPx()
-                    drawCircle(Otm.Haze, radius = size.minDimension / 2 - stroke / 2, style = Stroke(stroke))
+                    drawCircle(palette.Haze, radius = size.minDimension / 2 - stroke / 2, style = Stroke(stroke))
                     drawArc(
-                        Otm.Slate,
+                        palette.Slate,
                         startAngle = -90f,
                         sweepAngle = 360f * progress,
                         useCenter = false,
