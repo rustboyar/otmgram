@@ -94,6 +94,7 @@ fun MediaPreviewScreen(
     films: FilmPreviews? = null,
     /** The film used last, offered right after None. */
     lastFilm: FilmLook.Stock? = null,
+    onEdited: ((List<Uri>) -> Unit)? = null,
 ) {
     var quality by rememberSaveable { mutableStateOf(defaultQuality) }
     var shown by rememberSaveable { mutableIntStateOf(0) }
@@ -128,6 +129,14 @@ fun MediaPreviewScreen(
         onDismiss = onDismiss,
         modifier = modifier,
     ) {
+        var editing by remember { mutableStateOf(false) }
+        if (shownUri != null && shownUri in photos && onEdited != null) {
+            dev.otmgram.ui.theme.TextAction(stringResource(R.string.photo_edit), { editing = true })
+            if (editing) PhotoEditor(shownUri, { editing = false }) { edited ->
+                editing = false
+                onEdited(uris.toMutableList().apply { set(shown, edited) })
+            }
+        }
         val developing = preview?.takeIf { shownUri == filmUri }
         if (developing == null) {
             AsyncImage(

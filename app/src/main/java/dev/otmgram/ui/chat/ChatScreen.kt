@@ -311,7 +311,7 @@ fun ChatScreen(
             }
             if (viewModel.outgoing.preparing) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag("preparing"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(R.string.preparing_media), style = OtmType.Secondary, color = Otm.InkSoft)
+                    Text(stringResource(R.string.preparing_media) + " ${viewModel.outgoing.preparingItem}/${viewModel.outgoing.itemCount}", style = OtmType.Secondary, color = Otm.InkSoft)
                     LinearProgressIndicator(Modifier.fillMaxWidth(), color = Otm.Slate, trackColor = Otm.Haze)
                 }
             }
@@ -457,7 +457,14 @@ fun ChatScreen(
                     }
                 }
                 searching -> FindStepper(results, search.index, search.query.orEmpty(), onStep = search::step)
-                current != null -> RecordingBar(current, onCancel = viewModel::cancelVoice, onSend = viewModel::sendVoice)
+                current != null -> RecordingBar(current, onCancel = viewModel::cancelVoice, onSend = viewModel::sendVoice, onReview = viewModel::reviewVoice)
+                viewModel.review != null -> RecordingPreview(
+                    viewModel.review?.duration ?: 0,
+                    audioState.value?.let { it.fileId == -1 && it.isPlaying } == true,
+                    viewModel::listen,
+                    viewModel::cancelVoice,
+                    viewModel::sendVoice,
+                )
                 else -> ComposerPanels(
                     stickers = viewModel.stickers,
                     hasDraft = { viewModel.composer.text.isNotEmpty() },
@@ -545,6 +552,7 @@ fun ChatScreen(
             initialCaption = viewModel.composer.initialCaption,
             onSend = viewModel::sendMedia, onDismiss = outgoing::cancelMedia,
             films = viewModel.films,
+            onEdited = outgoing::pickMedia,
             lastFilm = viewModel.lastFilm.collectAsStateWithLifecycle().value,
         )
     }

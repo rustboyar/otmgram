@@ -22,4 +22,15 @@
     <string name="map_open_elsewhere">Open in another app</string>
     <string name="map_no_app">No maps app installed</string>
     <string name="open_link_no_app">No app can open this link</string>
+    <string name="share_choose">Choose a chat to review and send</string>
+    <string name="voice_review">Preview recording</string>
+    <string name="voice_listen">Play or pause recording</string>
+    <string name="photo_turn">Rotate</string>
+    <string name="photo_crop">Square crop</string>
+    <string name="photo_draw">Draw</string>
+    <string name="photo_add_text">Text</string>
+    <string name="photo_undo">Reset</string>
+    <string name="photo_apply">Done</string>
+    <string name="photo_failed">This photo could not be edited</string>
+    <string name="photo_edit">Edit photo</string>
 </resources>

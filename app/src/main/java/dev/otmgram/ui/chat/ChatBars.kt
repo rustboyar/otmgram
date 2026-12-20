@@ -312,7 +312,7 @@ internal fun LiveShareBanner(share: LiveShare, onStop: () -> Unit) {
 
 /** Discard, a running timer with a live waveform, send. */
 @Composable
-internal fun RecordingBar(state: RecorderState, onCancel: () -> Unit, onSend: () -> Unit) {
+internal fun RecordingBar(state: RecorderState, onCancel: () -> Unit, onSend: () -> Unit, onReview: () -> Unit = {}) {
     val levels = remember { mutableStateListOf<Int>() }
     LaunchedEffect(state.elapsedMs) {
         levels.add((state.level * 31).toInt().coerceIn(0, 31))
@@ -343,6 +343,7 @@ internal fun RecordingBar(state: RecorderState, onCancel: () -> Unit, onSend: ()
                 Text(formatDuration((state.elapsedMs / 1000).toInt()), style = OtmType.Body, color = Otm.Ink)
                 Waveform(levels.toList(), progress = 1f, played = Otm.Ridge, rest = Otm.Ridge, modifier = Modifier.weight(1f).height(24.dp), bars = LIVE_BARS)
             }
+            IconBtn(OtmIcons.Pause, stringResource(R.string.voice_review), onReview, tint = Otm.Slate)
             IconBtn(OtmIcons.Send, stringResource(R.string.voice_send), onSend, tint = Color.White, background = Otm.Slate, tag = "sendRecording")
         }
     }
@@ -350,3 +351,15 @@ internal fun RecordingBar(state: RecorderState, onCancel: () -> Unit, onSend: ()
 
 /** Bars of the live waveform while recording. */
 private const val LIVE_BARS = 24
+
+@Composable
+internal fun RecordingPreview(seconds: Int, playing: Boolean, onListen: () -> Unit, onCancel: () -> Unit, onSend: () -> Unit) {
+    BottomBar {
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBtn(OtmIcons.Trash, stringResource(R.string.voice_discard), onCancel, tint = Otm.Error)
+            IconBtn(if (playing) OtmIcons.Pause else OtmIcons.Play, stringResource(R.string.voice_listen), onListen)
+            Text(formatDuration(seconds), color = Otm.Ink, modifier = Modifier.weight(1f))
+            IconBtn(OtmIcons.Send, stringResource(R.string.voice_send), onSend, tint = Color.White, background = Otm.Slate)
+        }
+    }
+}

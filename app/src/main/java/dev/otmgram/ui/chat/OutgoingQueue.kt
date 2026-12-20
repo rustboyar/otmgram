@@ -43,6 +43,11 @@ class OutgoingQueue<T>(
     var preparing by mutableStateOf(false)
         private set
 
+    var preparingItem by mutableStateOf(0)
+        private set
+    var itemCount by mutableStateOf(0)
+        private set
+
     fun pickMedia(items: List<T>) {
         media = items
         sizes = null
@@ -56,6 +61,8 @@ class OutgoingQueue<T>(
     fun sendMedia(caption: AttachmentCaption, quality: SendQuality, film: FilmLook.Stock? = null) {
         val items = media
         media = emptyList()
+        preparingItem = 1
+        itemCount = items.size
         preparing = true
         sendScope.launch {
             try {
@@ -75,7 +82,8 @@ class OutgoingQueue<T>(
     private suspend fun sendItems(items: List<T>, caption: AttachmentCaption, prepare: suspend (T, TdApi.FormattedText) -> TdApi.InputMessageContent?) {
         guarded(onFailure = caption.restore) {
             val contents = mutableListOf<TdApi.InputMessageContent>()
-            for (item in items) {
+            for ((index, item) in items.withIndex()) {
+                preparingItem = index + 1
                 val text = if (contents.isEmpty()) caption.text else TdApi.FormattedText("", emptyArray())
                 prepare(item, text)?.let(contents::add)
             }

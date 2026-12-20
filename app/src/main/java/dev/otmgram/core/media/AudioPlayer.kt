@@ -137,6 +137,14 @@ class AudioPlayer @Inject constructor(
      * player's listener that meant the player's own stop, so it was never forgotten, and a
      * second play of a message that had played to its end did nothing.)
      */
+    fun stop(fileId: Int) {
+        if (_state.value?.fileId == fileId) {
+            player.stop()
+            player.clearMediaItems()
+            finish()
+        }
+    }
+
     private fun finish() {
         progressJob?.cancel()
         _state.value = null

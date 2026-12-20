@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 sealed interface RootState {
@@ -72,19 +73,21 @@ sealed interface RootState {
 }
 
 @Composable
-fun AppRoot(openChatId: Long? = null, viewModel: RootViewModel = hiltViewModel()) {
+fun AppRoot(openChatId: Long? = null, share: IncomingShare? = null, viewModel: RootViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     when (val s = state) {
         RootState.Loading -> LoadingScreen()
         is RootState.Auth -> AuthScreen(s.state, hiltViewModel())
         is RootState.PickFolder -> FolderPickerScreen(s.folders, s.previousMissing)
-        RootState.Chats -> MainNavHost(openChatId)
+        RootState.Chats -> MainNavHost(openChatId, share)
     }
 }
 
 @Composable
-private fun MainNavHost(openChatId: Long?, viewModel: RootViewModel = hiltViewModel()) {
+private fun MainNavHost(openChatId: Long?, share: IncomingShare?, viewModel: RootViewModel = hiltViewModel()) {
     val navController = rememberNavController()
+    var sharing by rememberSaveable { mutableStateOf(share != null) }
+    var selectedForShare by rememberSaveable { mutableStateOf(0L) }
     // Once: not again after a rotation, which keeps the activity's intent.
     var openedChat by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openChatId) {
@@ -104,7 +107,11 @@ private fun MainNavHost(openChatId: Long?, viewModel: RootViewModel = hiltViewMo
     ) {
         composable<ChatsRoute> {
             ChatListScreen(
-                onOpenChat = { navController.navigate(ChatRoute(it)) },
+                sharing = sharing,
+                onOpenChat = {
+                    if (sharing) selectedForShare = it
+                    navController.navigate(ChatRoute(it))
+                },
                 onOpenMessage = { chatId, messageId -> navController.navigate(ChatRoute(chatId, messageId)) },
                 onOpenSettings = { navController.navigate(SettingsRoute) },
             )
@@ -118,10 +125,24 @@ private fun MainNavHost(openChatId: Long?, viewModel: RootViewModel = hiltViewMo
         screen<ChatRoute>(navController) { entry ->
             val model: dev.otmgram.ui.chat.ChatViewModel = hiltViewModel()
             LaunchedEffect(entry) {
-                entry.savedStateHandle.getStateFlow("sentReply", 0L).collect { id ->
-                    if (id != 0L) {
-                        model.composer.sentReply(id)
-                        entry.savedStateHandle["sentReply"] = 0L
+                if (share != null && sharing && selectedForShare == model.chatId) {
+                    sharing = false
+                    model.reviewShare(share)
+                }
+                kotlinx.coroutines.coroutineScope {
+                    launch {
+                        entry.savedStateHandle.getStateFlow("viewerAction", "").collect { command ->
+                            if (command.isNotEmpty()) {
+                                model.viewerAction(command.substringAfter('/').toLong(), command.substringBefore('/'))
+                                entry.savedStateHandle["viewerAction"] = ""
+                            }
+                        }
+                    }
+                    entry.savedStateHandle.getStateFlow("sentReply", 0L).collect { id ->
+                        if (id != 0L) {
+                            model.composer.sentReply(id)
+                            entry.savedStateHandle["sentReply"] = 0L
+                        }
                     }
                 }
             }
@@ -158,8 +179,18 @@ private fun MainNavHost(openChatId: Long?, viewModel: RootViewModel = hiltViewMo
                 navController.popBackStack()
             })
         }
-        screen<MediaRoute>(navController) {
-            MediaViewerScreen(onBack = navController::popBackStack)
+        screen<MediaRoute>(navController) { entry ->
+            val route = entry.toRoute<MediaRoute>()
+            MediaViewerScreen(onBack = navController::popBackStack, onAction = { id, action ->
+                val previous = navController.previousBackStackEntry
+                if (previous != null && previous.destination.hasRoute<ChatRoute>() && previous.toRoute<ChatRoute>().chatId == route.chatId) {
+                    previous.savedStateHandle["viewerAction"] = "$action/$id"
+                    navController.popBackStack()
+                } else {
+                    navController.popBackStack()
+                    navController.navigate(ChatRoute(route.chatId, id, action))
+                }
+            })
         }
     }
 }

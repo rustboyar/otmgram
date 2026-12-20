@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -48,19 +50,25 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
 import androidx.navigation.toRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.otmgram.R
 import dev.otmgram.core.Strings
 import dev.otmgram.core.launchLogged
+import dev.otmgram.core.media.SoftwareFirstCodecSelector
 import dev.otmgram.core.media.mediaAudio
 import dev.otmgram.core.td.TelegramClient
 import dev.otmgram.core.userMessage
 import dev.otmgram.data.DownloadsFolder
 import dev.otmgram.data.FileRepository
+import dev.otmgram.data.FolderRepository
 import dev.otmgram.data.senderName
 import dev.otmgram.di.ApplicationScope
 import dev.otmgram.di.onMain
@@ -78,7 +86,7 @@ import javax.inject.Inject
 
 /** Full-screen photo (zoomable) or video of a message: the only dark screen, so pictures read true. */
 @Composable
-fun MediaViewerScreen(onBack: () -> Unit, modifier: Modifier = Modifier, viewModel: MediaViewerViewModel = hiltViewModel()) {
+fun MediaViewerScreen(onBack: () -> Unit, onAction: (Long, String) -> Unit, modifier: Modifier = Modifier, viewModel: MediaViewerViewModel = hiltViewModel()) {
     val snackbar = remember { SnackbarHostState() }
     viewModel.notice?.let { notice ->
         LaunchedEffect(notice) {
@@ -104,7 +112,7 @@ fun MediaViewerScreen(onBack: () -> Unit, modifier: Modifier = Modifier, viewMod
             when (val content = pages[index].content) {
                 is ViewerContent.Photo -> ZoomablePhoto(content)
                 // Only the page on screen plays.
-                is ViewerContent.Video -> if (index == pager.currentPage) FullVideo(content) else VideoStill(content)
+                is ViewerContent.Video -> if (index == pager.currentPage) FullVideo(content, viewModel) else VideoStill(content)
             }
         }
         val info = viewModel.info
@@ -129,6 +137,24 @@ fun MediaViewerScreen(onBack: () -> Unit, modifier: Modifier = Modifier, viewMod
                 }
             }
             if (current != null) {
+                val actions = viewModel.actions[current.messageId].orEmpty()
+                if (actions.isNotEmpty()) Box {
+                    var expanded by remember(current.messageId) { mutableStateOf(false) }
+                    IconBtn(OtmIcons.More, stringResource(R.string.message_actions), { expanded = true }, tint = Otm.NightText)
+                    DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                        for (action in actions) {
+                            val label = when (action) {
+                                "reply" -> R.string.action_reply
+                                "forward" -> R.string.action_forward
+                                else -> R.string.action_delete
+                            }
+                            DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
+                                expanded = false
+                                onAction(current.messageId, action)
+                            })
+                        }
+                    }
+                }
                 IconBtn(OtmIcons.Save, stringResource(R.string.action_save), { viewModel.saveToDownloads(current) }, tint = Otm.NightText, tag = "saveMedia")
             }
         }
@@ -178,10 +204,11 @@ private fun ZoomablePhoto(photo: ViewerContent.Photo) {
 }
 
 @Composable
-private fun FullVideo(video: ViewerContent.Video) {
-    val file = rememberFile(video.fileId, FileRepository.PRIORITY_VIEWER)
+private fun FullVideo(video: ViewerContent.Video, model: MediaViewerViewModel) {
+    var downloadFirst by remember(video.fileId) { mutableStateOf(false) }
+    val file = if (downloadFirst) rememberFile(video.fileId, FileRepository.PRIORITY_VIEWER) else null
     val path = file?.path
-    if (path == null) {
+    if (downloadFirst && path == null) {
         val percent = ((file?.downloadProgress ?: 0f) * 100).toInt()
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.viewer_downloading, percent), style = OtmType.Body, color = Otm.NightSoft)
@@ -195,8 +222,16 @@ private fun FullVideo(video: ViewerContent.Video) {
     // Where it was and whether it was playing: turning the phone builds a new player.
     var resumeAt by rememberSaveable { mutableLongStateOf(0L) }
     var playing by rememberSaveable { mutableStateOf(true) }
-    val player = remember(path, softwareDecoders) {
-        buildPlayer(context, path, softwareDecoders).apply {
+    val player = remember(video.fileId, path, softwareDecoders) {
+        val prepared = if (path != null) buildPlayer(context, path, softwareDecoders) else {
+            val renderers = DefaultRenderersFactory(context)
+            if (softwareDecoders) renderers.setMediaCodecSelector(SoftwareFirstCodecSelector)
+            ExoPlayer.Builder(context, renderers).build().apply {
+                setMediaSource(model.videoSource(video.fileId))
+                prepare()
+            }
+        }
+        prepared.apply {
             mediaAudio(focus = true)
             seekTo(resumeAt)
             playWhenReady = playing
@@ -205,7 +240,9 @@ private fun FullVideo(video: ViewerContent.Video) {
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                if (!softwareDecoders) softwareDecoders = true
+                if (!downloadFirst && error.errorCode in 2000..2999) downloadFirst = true
+                else if (!softwareDecoders) softwareDecoders = true
+                else downloadFirst = true
             }
         }
         player.addListener(listener)
@@ -251,6 +288,7 @@ data class ViewerInfo(val sender: String, val time: String)
 class MediaViewerViewModel @Inject constructor(
     savedState: SavedStateHandle,
     private val td: TelegramClient,
+    private val folders: FolderRepository,
     private val files: FileRepository,
     private val downloads: DownloadsFolder,
     private val strings: Strings,
@@ -262,6 +300,9 @@ class MediaViewerViewModel @Inject constructor(
 
     /** The opened photo or video, and the rest of its album around it. */
     var pages by mutableStateOf<List<ViewerPage>>(emptyList())
+        private set
+
+    var actions by mutableStateOf(emptyMap<Long, List<String>>())
         private set
 
     var startIndex by mutableIntStateOf(0)
@@ -282,6 +323,18 @@ class MediaViewerViewModel @Inject constructor(
             val album = if (message.mediaAlbumId == 0L) listOf(message) else albumOf(message)
             pages = album.mapNotNull(::page)
             startIndex = pages.indexOfFirst { it.messageId == messageId }.coerceAtLeast(0)
+            if (folders.isInFolder(chatId)) {
+                for (page in pages) {
+                    val props = td.send(TdApi.GetMessageProperties(chatId, page.messageId))
+                    actions = actions + (
+                        page.messageId to buildList {
+                            if (props.canBeReplied) add("reply")
+                            if (props.canBeForwarded) add("forward")
+                            if (props.canBeDeletedForAllUsers || props.canBeDeletedOnlyForSelf) add("delete")
+                        }
+                        )
+                }
+            }
         }
     }
 
@@ -310,6 +363,10 @@ class MediaViewerViewModel @Inject constructor(
         )
         else -> null
     }
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun videoSource(id: Int) = ProgressiveMediaSource.Factory { TelegramVideoSource(td, id) }
+        .createMediaSource(MediaItem.fromUri("tdvideo://stream/$id"))
 
     fun saveToDownloads(page: ViewerPage) {
         val fileId = when (val c = page.content) {

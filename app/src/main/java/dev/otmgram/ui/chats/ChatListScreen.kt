@@ -92,6 +92,7 @@ fun ChatListScreen(
     /** A message found: its chat, opened at it. */
     onOpenMessage: (chatId: Long, messageId: Long) -> Unit,
     onOpenSettings: () -> Unit,
+    sharing: Boolean = false,
     modifier: Modifier = Modifier,
     viewModel: ChatListViewModel = hiltViewModel(),
 ) {
@@ -145,6 +146,7 @@ fun ChatListScreen(
                 },
             )
         }
+        if (sharing) Banner(OtmIcons.Forward, stringResource(R.string.share_choose), Modifier)
         // Slides in and out rather than pushing the list at once; keeps its text while leaving.
         var shownConnection by remember { mutableStateOf("") }
         connection?.let { shownConnection = it }

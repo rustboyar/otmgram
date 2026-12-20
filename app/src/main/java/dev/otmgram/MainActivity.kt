@@ -15,6 +15,7 @@ import dev.otmgram.data.FileRepository
 import dev.otmgram.data.StickerRepository
 import dev.otmgram.ui.AppRoot
 import dev.otmgram.ui.chat.LocalStickers
+import dev.otmgram.ui.incomingShare
 import dev.otmgram.ui.media.LocalFileRepository
 import dev.otmgram.ui.theme.OtmgramTheme
 import javax.inject.Inject
@@ -35,12 +36,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         // From a notification about one chat: that chat, over the chat list.
         val openChatId = intent.getLongExtra(EXTRA_OPEN_CHAT, 0).takeIf { it != 0L }
+        val share = incomingShare(intent)
         setContent {
             CompositionLocalProvider(LocalFileRepository provides files, LocalStickers provides stickers) {
                 OtmgramTheme {
                     // Exposes test tags as view ids to UI Automator, for driving the app via adb.
                     Box(Modifier.semantics { testTagsAsResourceId = true }) {
-                        AppRoot(openChatId = openChatId)
+                        AppRoot(openChatId = if (share == null) openChatId else null, share = share)
                     }
                 }
             }

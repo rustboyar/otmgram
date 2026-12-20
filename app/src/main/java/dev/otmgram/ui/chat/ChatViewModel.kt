@@ -127,6 +127,18 @@ class ChatViewModel @Inject constructor(
     val lastFilm: StateFlow<FilmLook.Stock?> = appSettings.lastFilm.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Sends the picked media; photos in [film], which is then offered first next time. */
+    private val draftLoaded = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+    fun reviewShare(share: dev.otmgram.ui.IncomingShare) {
+        viewModelScope.launch {
+            draftLoaded.await()
+            if (share.text.isNotBlank()) type(listOf(composer.text, share.text).filter(String::isNotBlank).joinToString("\n"))
+            if (share.items.isNotEmpty()) {
+                if (share.visual) outgoing.pickMedia(share.items) else outgoing.pickFiles(share.items)
+            }
+        }
+    }
+
     fun sendMedia(caption: String, quality: SendQuality, film: FilmLook.Stock?) {
         mentions.dismiss()
         outgoing.sendMedia(composer.takeCaption(caption), quality, film)
@@ -290,6 +302,10 @@ class ChatViewModel @Inject constructor(
                     session.loadUntil(left.messageId, maxPages = POSITION_MAX_PAGES) || session.jumpTo(left.messageId)
                 }
                 if (target != null) {
+                    if (route.viewerAction != null && savedState.get<Boolean>("handledViewer") != true) {
+                        savedState["handledViewer"] = true
+                        viewerAction(target, route.viewerAction)
+                    }
                     flashOnArrival = target
                     scrollTarget = target
                 } else if (left != null) {
@@ -301,6 +317,7 @@ class ChatViewModel @Inject constructor(
                     openAt = session.history.value.messages.filter { it.id > chat.lastReadInboxMessageId }.minOfOrNull { it.id }
                 }
             } finally {
+                draftLoaded.complete(Unit)
                 // Nothing to open at (or it failed): mark what's on screen as usual.
                 if (openAt == null && openPosition == null && scrollTarget == null) positioned = true
             }
@@ -495,16 +512,34 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    var review by mutableStateOf<dev.otmgram.core.media.VoiceRecording?>(null)
+        private set
+
+    fun reviewVoice() {
+        review = voiceRecorder.stop()
+    }
+
+    fun listen() {
+        review?.let { audioPlayer.toggle(-1, it.file.path) }
+    }
+
     fun sendVoice() {
-        val recording = voiceRecorder.stop() ?: return
+        val recording = review ?: voiceRecorder.stop() ?: return
+        audioPlayer.stop(-1)
+        review = null
         composer.sendWithReply { session.sendVoice(recording, it) }
     }
 
-    fun cancelVoice() = voiceRecorder.cancel()
+    fun cancelVoice() {
+        audioPlayer.stop(-1)
+        review?.file?.delete()
+        review = null
+        voiceRecorder.cancel()
+    }
 
     override fun onCleared() {
         composer.save()
-        if (voiceRecorder.state.value != null) voiceRecorder.cancel()
+        if (voiceRecorder.state.value != null || review != null) cancelVoice()
     }
 
     /** Sending where you are; the screen asks for the location permission first. */
@@ -699,6 +734,22 @@ class ChatViewModel @Inject constructor(
 
     fun cancelDelete() {
         deleting = null
+    }
+
+    fun viewerAction(id: Long, actionName: String) = action {
+        val props = session.properties(id)
+        val item = session.history.value.toItems(header.value?.isGroup == true, strings).find { it.id == id }
+        if (item == null) {
+            notice = strings.get(R.string.notice_message_not_found)
+            return@action
+        }
+        when (actionName) {
+            "reply" -> if (props.canBeReplied) reply(item)
+            "forward" -> if (props.canBeForwarded) forward(listOf(id))
+            "delete" -> if (props.canBeDeletedOnlyForSelf || props.canBeDeletedForAllUsers) {
+                deleting = DeleteRequest(listOf(id), item.text.takeIf { it.isNotEmpty() }, props.canBeDeletedOnlyForSelf, props.canBeDeletedForAllUsers)
+            }
+        }
     }
 
     fun startForward(menu: MessageMenu) {
