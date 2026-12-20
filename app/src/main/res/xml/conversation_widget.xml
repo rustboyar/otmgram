@@ -1,0 +1,9 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="90dp"
+    android:minHeight="48dp"
+    android:initialLayout="@layout/conversation_widget"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable"
+    android:configure="dev.otmgram.ui.chats.WidgetPicker"
+    android:updatePeriodMillis="0" />

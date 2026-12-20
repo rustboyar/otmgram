@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import dev.otmgram.R
 import dev.otmgram.core.media.FilmLook
 import dev.otmgram.di.SettingsStore
@@ -53,6 +54,7 @@ enum class Appearance(@StringRes val label: Int) {
     Evening(R.string.appearance_evening),
 }
 
+private val BOOKMARKS = stringSetPreferencesKey("bookmarks")
 private val APPEARANCE = stringPreferencesKey("appearance")
 private val NOTIFICATION_MODE = stringPreferencesKey("notification_mode")
 private val CHECK_INTERVAL = stringPreferencesKey("check_interval")
@@ -68,13 +70,30 @@ private val NOTIFICATIONS_ASKED = booleanPreferencesKey("notification_permission
 class AppSettings @Inject constructor(
     @SettingsStore private val settings: DataStore<Preferences>,
 ) {
-    /** Earlier versions had only intervals, "Never" among them, then Instant by push ("Push"). */
+    /** Telegram message identifiers only, never the text or the sender. */
+    fun bookmarks(chatId: Long): Flow<Set<Long>> = settings.data.map { prefs ->
+        prefs[BOOKMARKS].orEmpty().filter { it.startsWith("$chatId/") }.mapNotNull { it.substringAfter('/').toLongOrNull() }.toSet()
+    }
+
+    suspend fun toggleBookmark(chatId: Long, id: Long) {
+        settings.edit {
+            val key = "$chatId/$id"
+            val current = it[BOOKMARKS].orEmpty()
+            it[BOOKMARKS] = if (key in current) current - key else current + key
+        }
+    }
+
+    suspend fun clearBookmarks() {
+        settings.edit { it.remove(BOOKMARKS) }
+    }
+
     val appearance = settings.data.map { prefs -> Appearance.entries.find { it.name == prefs[APPEARANCE] } ?: Appearance.System }
 
     suspend fun setAppearance(mode: Appearance) {
         settings.edit { it[APPEARANCE] = mode.name }
     }
 
+    /** Earlier versions had only intervals, "Never" among them, then Instant by push ("Push"). */
     val notificationMode: Flow<NotificationMode> = settings.data.map { prefs ->
         val stored = prefs[NOTIFICATION_MODE]
         NotificationMode.entries.find { it.name == stored }

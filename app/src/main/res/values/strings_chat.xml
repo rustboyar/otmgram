@@ -210,4 +210,21 @@
     <string name="link_cant_play">This one can\'t be played here.</string>
     <string name="notice_voice_cant_play">This voice message can\'t be played.</string>
     <string name="notice_live_failed">Couldn\'t share your live location: %1$s</string>
+    <string name="bookmark">Bookmark</string>
+    <string name="unbookmark">Remove bookmark</string>
+    <string name="bookmarks">Bookmarks</string>
+    <string name="filter_all">All messages</string>
+    <string name="filter_files">Files</string>
+    <string name="filter_links">Links</string>
+    <string name="filter_media">Photos and videos</string>
+    <string name="filter_voice">Voice and round videos</string>
+    <string name="filter_polls">Polls</string>
+    <string name="filter_sender">Sender</string>
+    <string name="filter_everyone">Everyone</string>
+    <string name="filter_date">Date</string>
+    <string name="filter_member">Find a member</string>
+    <string name="filter_failed">Unable to load members</string>
+    <string name="widget_name">Conversation</string>
+    <string name="widget_choose">Choose a conversation for this widget</string>
+    <string name="widget_empty">Open Otmgram</string>
 </resources>

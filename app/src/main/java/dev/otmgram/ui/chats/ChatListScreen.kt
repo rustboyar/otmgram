@@ -155,7 +155,11 @@ fun ChatListScreen(
         }
         NotificationsCheck(ask = askNotifications, notifies = notifies, onAsked = viewModel::notificationsAsked)
 
+        val widgetContext = androidx.compose.ui.platform.LocalContext.current
         val list = chats
+        LaunchedEffect(list) {
+            if (list != null) ConversationWidget.refresh(widgetContext, list)
+        }
         val searchText = query.trim()
         val listState = rememberLazyListState()
         // A chat moving to the top stays in sight: the list would otherwise keep showing the

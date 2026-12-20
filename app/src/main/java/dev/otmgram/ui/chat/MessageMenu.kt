@@ -85,6 +85,8 @@ fun MessageMenuOverlay(
     onSave: () -> Unit,
     onSelect: () -> Unit,
     onPin: () -> Unit,
+    bookmarked: Boolean = false,
+    onBookmark: (() -> Unit)? = null,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -194,6 +196,7 @@ fun MessageMenuOverlay(
                     if (menu.canCopy) MenuAction(OtmIcons.Copy, stringResource(R.string.action_copy), "copy", onCopy)
                     if (menu.canForward) MenuAction(OtmIcons.Forward, stringResource(R.string.action_forward), "forward", onForward)
                     if (menu.canSave) MenuAction(OtmIcons.Save, stringResource(R.string.action_save), "save", onSave)
+                    if (onBookmark != null) MenuAction(OtmIcons.Bookmark, stringResource(if (bookmarked) R.string.unbookmark else R.string.bookmark), "bookmark", onBookmark)
                     if (menu.canPin) {
                         if (menu.isPinned) {
                             MenuAction(OtmIcons.Unpin, stringResource(R.string.action_unpin), "unpin", onPin)

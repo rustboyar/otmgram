@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
  */
 class ChatSearch(
     scope: CoroutineScope,
-    private val search: suspend (query: String) -> List<SearchResult>,
+    private val search: suspend (query: String, filter: SearchFilter) -> List<SearchResult>,
     private val show: (messageId: Long) -> Unit,
     private val onError: (Exception) -> Unit,
 ) {
@@ -35,16 +35,25 @@ class ChatSearch(
 
     val isOpen: Boolean get() = query != null
 
-    private val queries = MutableStateFlow("")
+    var filter by mutableStateOf(SearchFilter())
+        private set
+
+    fun filterBy(value: SearchFilter) {
+        filter = value
+        results = null
+        queries.value = query.orEmpty() to value
+    }
+
+    private val queries = MutableStateFlow("" to SearchFilter())
 
     init {
         scope.launch {
-            queries.collectLatest { text ->
+            queries.collectLatest { (text, criteria) ->
                 results = null
-                if (text.isBlank()) return@collectLatest
+                if (text.isBlank() && criteria == SearchFilter()) return@collectLatest
                 delay(DELAY_MS)
                 try {
-                    val found = search(text.trim())
+                    val found = search(text.trim(), criteria)
                     results = found
                     index = 0
                     found.firstOrNull()?.let { show(it.messageId) }
@@ -65,18 +74,19 @@ class ChatSearch(
 
     fun type(text: String) {
         query = text
-        queries.value = text
+        queries.value = text to filter
     }
 
     fun close() {
         query = null
         results = null
-        queries.value = ""
+        filterBy(SearchFilter())
     }
 
     /** Steps to an older (+1) or newer (-1) match. */
     fun step(direction: Int) {
         val found = results ?: return
+        if (found.isEmpty()) return
         val next = (index + direction).coerceIn(0, found.lastIndex)
         if (next == index) return
         index = next

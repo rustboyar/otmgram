@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 object OtmIcons {
     val Back = stroke("Back", "M15 5l-7 7 7 7")
     val Close = stroke("Close", "M6 6l12 12M18 6L6 18")
+    val Bookmark = stroke("Bookmark", "M6 4h12v17l-6-4-6 4z")
     val Search = stroke("Search", circle(11f, 11f, 7f), "M20 20l-3.5-3.5")
     val Attach = stroke("Attach", "M20 11.5l-8.2 8.2a5 5 0 0 1-7-7L13 4.5a3.4 3.4 0 0 1 4.8 4.8l-8.2 8.2a1.7 1.7 0 0 1-2.4-2.4l7.5-7.5")
     val Smile = stroke("Smile", circle(12f, 12f, 9f), "M8.5 14.5c1.8 2 5.2 2 7 0", "M9 9.5h.01M15 9.5h.01")

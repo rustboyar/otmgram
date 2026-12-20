@@ -385,8 +385,8 @@ class ChatSession internal constructor(
     }
 
     /** Messages of this chat containing [query], newest first. */
-    suspend fun search(query: String): List<TdApi.Message> =
-        td.send(TdApi.SearchChatMessages(chatId, null, query, null, 0, 0, SEARCH_LIMIT, null)).messages.toList()
+    suspend fun search(query: String, userId: Long? = null, filter: TdApi.SearchMessagesFilter? = null): List<TdApi.Message> =
+        td.send(TdApi.SearchChatMessages(chatId, null, query, userId?.let { TdApi.MessageSenderUser(it) }, 0, 0, SEARCH_LIMIT, filter)).messages.toList()
 
     /** This chat's pinned messages, newest first. */
     suspend fun pinned(): List<TdApi.Message> =

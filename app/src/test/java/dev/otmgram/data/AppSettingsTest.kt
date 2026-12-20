@@ -13,6 +13,21 @@ import org.junit.rules.TemporaryFolder
 
 class AppSettingsTest {
 
+    @Test
+    fun `bookmarks are scoped to one chat and cleared on logout`() = runTest {
+        val store = PreferenceDataStoreFactory.create(scope = backgroundScope) { dir.newFile("bookmarks.preferences_pb").also { it.delete() } }
+        val settings = AppSettings(store)
+        settings.toggleBookmark(1, 200)
+        settings.toggleBookmark(10, 300)
+        assertEquals(setOf(200L), settings.bookmarks(1).first())
+        settings.toggleBookmark(1, 200)
+        assertEquals(emptySet<Long>(), settings.bookmarks(1).first())
+        settings.clearBookmarks()
+        assertEquals(emptySet<Long>(), settings.bookmarks(10).first())
+        settings.setAppearance(Appearance.Evening)
+        assertEquals(Appearance.Evening, AppSettings(store).appearance.first())
+    }
+
     @get:Rule
     val dir = TemporaryFolder()
 

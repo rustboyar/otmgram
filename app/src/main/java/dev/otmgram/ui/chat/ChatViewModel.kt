@@ -244,12 +244,39 @@ class ChatViewModel @Inject constructor(
     var scrollTarget by mutableStateOf<Long?>(null)
         private set
 
+    val bookmarks = appSettings.bookmarks(chatId).stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    fun bookmark(item: MessageItem) {
+        menu = null
+        action { appSettings.toggleBookmark(chatId, item.id) }
+    }
+
+    suspend fun findSenders(query: String): List<Pair<Long, String>> =
+        td.send(TdApi.SearchChatMembers(chatId, query, 50, null)).members.mapNotNull {
+            val id = (it.memberId as? TdApi.MessageSenderUser)?.userId ?: return@mapNotNull null
+            id to td.send(TdApi.GetUser(id)).fullName()
+        }
+
+    fun jumpToDay(day: java.time.LocalDate) = action {
+        val end = day.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond() - 1
+        val message = td.send(TdApi.GetChatMessageByDate(chatId, end.toInt()))
+        search.close()
+        jumpTo(message.id)
+    }
+
     /** Find in chat. */
     val search = ChatSearch(
         viewModelScope,
-        search = { query ->
+        search = { query, filter ->
             val names = session.history.value.senderNames
-            session.search(query).map { SearchResult(it.id, names[it.senderKey()], it.summary(strings), it.date) }
+            val matches = if (filter.kind == SearchKind.Bookmarks) {
+                appSettings.bookmarks(chatId).first().sortedDescending().chunked(100).flatMap { ids ->
+                    td.send(TdApi.GetMessages(chatId, ids.toLongArray())).messages.filterNotNull()
+                }.filter { message ->
+                    (filter.sender == null || message.senderKey() == filter.sender.first) && message.summary(strings).contains(query, ignoreCase = true)
+                }
+            } else session.search(query, filter.sender?.first, filter.kind.tdFilter())
+            matches.map { SearchResult(it.id, names[it.senderKey()], it.summary(strings), it.date) }
         },
         show = ::show,
         onError = ::showError,

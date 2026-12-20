@@ -27,6 +27,7 @@ import javax.inject.Singleton
 @Singleton
 class SessionCleanup @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val settings: dev.otmgram.data.AppSettings,
     private val td: TelegramClient,
     private val outgoing: OutgoingFiles,
     private val notifications: NotificationState,
@@ -53,6 +54,8 @@ class SessionCleanup @Inject constructor(
             }
         }
         notifications.clear()
+        settings.clearBookmarks()
+        dev.otmgram.ui.chats.ConversationWidget.refresh(context, null)
         shownNotifications.cancelAll()
         withContext(Dispatchers.Main) { MapSnapshots.clearTiles(context) }
         AppLog.i(TAG, "Removed the account's files after logout")

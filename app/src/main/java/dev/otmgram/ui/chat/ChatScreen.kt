@@ -309,6 +309,7 @@ fun ChatScreen(
             liveShare?.let { share ->
                 LiveShareBanner(share, onStop = viewModel.location::stopLive)
             }
+            if (searching) SearchControls(viewModel, header?.isGroup == true)
             if (viewModel.outgoing.preparing) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag("preparing"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(stringResource(R.string.preparing_media) + " ${viewModel.outgoing.preparingItem}/${viewModel.outgoing.itemCount}", style = OtmType.Secondary, color = Otm.InkSoft)
@@ -456,7 +457,7 @@ fun ChatScreen(
                         SelectionActions(onForward = viewModel::forwardSelected, onDelete = viewModel::askDeleteSelected)
                     }
                 }
-                searching -> FindStepper(results, search.index, search.query.orEmpty(), onStep = search::step)
+                searching -> FindStepper(results, search.index, if (search.filter == SearchFilter()) search.query.orEmpty() else "•", onStep = search::step)
                 current != null -> RecordingBar(current, onCancel = viewModel::cancelVoice, onSend = viewModel::sendVoice, onReview = viewModel::reviewVoice)
                 viewModel.review != null -> RecordingPreview(
                     viewModel.review?.duration ?: 0,
@@ -573,6 +574,8 @@ fun ChatScreen(
             onSave = { viewModel.saveToDownloads(menu.message) },
             onSelect = { viewModel.select(menu) },
             onPin = { viewModel.togglePin(menu) },
+            bookmarked = menu.message.id in viewModel.bookmarks.collectAsStateWithLifecycle().value,
+            onBookmark = if (menu.message.status == MessageStatus.Sending || menu.message.status == MessageStatus.Failed) null else ({ viewModel.bookmark(menu.message) }),
             onDelete = { viewModel.askDelete(menu) },
             onDismiss = viewModel::closeMenu,
         )

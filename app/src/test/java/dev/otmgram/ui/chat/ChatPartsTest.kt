@@ -35,7 +35,7 @@ class ChatPartsTest {
     fun `search waits for typing to stop, then shows the newest match`() = runTest {
         val queries = mutableListOf<String>()
         val shown = mutableListOf<Long>()
-        val search = ChatSearch(backgroundScope, { queries += it; listOf(result(3), result(2), result(1)) }, { shown += it }, {})
+        val search = ChatSearch(backgroundScope, { query, _ -> queries += query; listOf(result(3), result(2), result(1)) }, { shown += it }, {})
         search.open()
         search.type("sa")
         advanceTimeBy(100)
@@ -49,7 +49,7 @@ class ChatPartsTest {
     @Test
     fun `stepping goes older and newer within the matches`() = runTest {
         val shown = mutableListOf<Long>()
-        val search = ChatSearch(backgroundScope, { listOf(result(3), result(2)) }, { shown += it }, {})
+        val search = ChatSearch(backgroundScope, { _, _ -> listOf(result(3), result(2)) }, { shown += it }, {})
         search.type("x")
         advanceTimeBy(ChatSearch.DELAY_MS + 1)
         runCurrent()
@@ -61,7 +61,7 @@ class ChatPartsTest {
 
     @Test
     fun `closing forgets query and results`() = runTest {
-        val search = ChatSearch(backgroundScope, { listOf(result(1)) }, {}, {})
+        val search = ChatSearch(backgroundScope, { _, _ -> listOf(result(1)) }, {}, {})
         search.type("x")
         advanceTimeBy(ChatSearch.DELAY_MS + 1)
         runCurrent()
@@ -73,7 +73,7 @@ class ChatPartsTest {
     @Test
     fun `a failed search is reported, not thrown, and shows no matches`() = runTest {
         val errors = mutableListOf<Exception>()
-        val search = ChatSearch(backgroundScope, { error("offline") }, {}, { errors += it })
+        val search = ChatSearch(backgroundScope, { _, _ -> error("offline") }, {}, { errors += it })
         search.type("x")
         advanceTimeBy(ChatSearch.DELAY_MS + 1)
         runCurrent()
