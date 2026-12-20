@@ -163,7 +163,7 @@ private fun MainNavHost(openChatId: Long?, share: IncomingShare?, viewModel: Roo
             MediaViewerScreen(onBack = navController::popBackStack, onAction = { id, action ->
                 val previous = navController.previousBackStackEntry
                 if (previous != null && previous.destination.hasRoute<ChatRoute>() && previous.toRoute<ChatRoute>().chatId == route.chatId) {
-                    previous.savedStateHandle["viewerAction"] = "$action/$id"
+                    previous.savedStateHandle.returnViewerAction(id, action)
                     navController.popBackStack()
                 } else {
                     navController.popBackStack()

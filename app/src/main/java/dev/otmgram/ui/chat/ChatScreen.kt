@@ -90,6 +90,7 @@ import dev.otmgram.R
 import dev.otmgram.core.media.AudioState
 import dev.otmgram.ui.IncomingShare
 import dev.otmgram.ui.ProfileRoute
+import dev.otmgram.ui.collectViewerActions
 import dev.otmgram.ui.format.dayLabel
 import dev.otmgram.ui.format.localDay
 import dev.otmgram.ui.openAppSettings
@@ -125,14 +126,7 @@ fun ChatScreen(
             viewModel.reviewShare(share)
         }
         kotlinx.coroutines.coroutineScope {
-            launch {
-                resultsHandle.getStateFlow("viewerAction", "").collect { command ->
-                    if (command.isNotEmpty()) {
-                        viewModel.viewerAction(command.substringAfter('/').toLong(), command.substringBefore('/'))
-                        resultsHandle["viewerAction"] = ""
-                    }
-                }
-            }
+            launch { resultsHandle.collectViewerActions(viewModel::viewerAction) }
             resultsHandle.getStateFlow("sentReply", 0L).collect { id ->
                 if (id != 0L) {
                     viewModel.composer.sentReply(id)
