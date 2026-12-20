@@ -75,6 +75,7 @@ data class MessageItem(
     val animatedEmoji: MessageMedia.Sticker? = null,
     /** Rich messages can be copied, but the plain-text editor would lose their block structure. */
     val richPreview: String? = null,
+    val choices: Choices? = null,
 ) {
     val previewText: String get() = richPreview ?: text
 }

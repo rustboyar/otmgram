@@ -196,7 +196,7 @@ class MessageItemsTest {
         val poll = message(1, content = TdApi.MessagePoll())
         val item = history(poll).toItems(isGroup = false, TestStrings).single()
         assertTrue(item.isMediaPlaceholder)
-        assertEquals("Message", item.text)
+        assertEquals("Poll", item.text)
     }
 
     @Test

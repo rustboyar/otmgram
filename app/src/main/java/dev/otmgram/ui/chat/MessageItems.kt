@@ -100,10 +100,16 @@ internal fun ChatHistory.toItems(isGroup: Boolean, strings: Strings, cache: Item
             senderName = if (showSender) senderNames[message.senderKey()] else null,
             forwardedFrom = message.forwardInfo?.origin?.let(::originName),
             replyTo = (message.replyTo as? TdApi.MessageReplyToMessage)?.let { replyTo ->
-                val replied = byId[replyTo.messageId] ?: repliedMessages[replyTo.messageId]
+                val replied = if (replyTo.chatId == message.chatId) byId[replyTo.messageId] ?: repliedMessages[replyTo.messageId] else null
+                val quote = replyTo.quote?.let {
+                    it.text?.text?.takeIf(String::isNotBlank) ?: it.richTexts?.takeIf { texts -> texts.isNotEmpty() }?.let { texts ->
+                        TdApi.RichMessage(arrayOf(TdApi.PageBlockParagraph(TdApi.RichTexts(texts))), false, true).formatted(strings)?.richPreview()
+                    }
+                }
                 // A reply to a message of another chat can't be jumped to from here.
                 val here = replyTo.messageId.takeIf { replyTo.chatId == message.chatId }
                 when {
+                    quote != null -> ReplyPreview(replied?.let { senderNames[it.senderKey()] } ?: replyTo.origin?.let(::originName), quote, here, replied?.content?.quoteThumbnail())
                     replied != null -> ReplyPreview(senderNames[replied.senderKey()], replied.summary(strings), here, replied.content.quoteThumbnail())
                     replyTo.content != null -> ReplyPreview(replyTo.origin?.let(::originName), replyTo.content.summary(strings), here, replyTo.content.quoteThumbnail())
                     else -> ReplyPreview(null, strings.get(R.string.reply_deleted))
@@ -112,6 +118,7 @@ internal fun ChatHistory.toItems(isGroup: Boolean, strings: Strings, cache: Item
             text = parts.text ?: message.eventNote(strings) { senderNames[it] },
             media = media,
             animatedEmoji = parts.animatedEmoji,
+            choices = message.content.choices(),
             richPreview = parts.richPreview,
             isMediaPlaceholder = media == null && parts.richPreview == null && message.content !is TdApi.MessageText && message.content !is TdApi.MessageAnimatedEmoji && !message.isService,
             spans = parts.spans,

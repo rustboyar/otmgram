@@ -47,7 +47,7 @@ class RichMessageTest {
         assertEquals("🌞\nHi link unsafe", row.text)
         assertEquals("🌞 Hi link unsafe", row.previewText)
         assertEquals(
-            listOf(TextSpan(3, 5, SpanKind.Italic), TextSpan(3, 5, SpanKind.Bold), TextSpan(5, 10, SpanKind.Link("https://example.org", hidden = true))),
+            listOf(TextSpan(0, 2, SpanKind.Emoji(42)), TextSpan(3, 5, SpanKind.Italic), TextSpan(3, 5, SpanKind.Bold), TextSpan(5, 10, SpanKind.Link("https://example.org", hidden = true))),
             row.spans,
         )
     }

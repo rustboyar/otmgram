@@ -41,6 +41,15 @@ class StickerRepository @Inject constructor(
     private val td: TelegramClient,
     private val strings: Strings,
 ) {
+    private val custom = android.util.LruCache<Long, Sticker>(256)
+
+    suspend fun customEmoji(id: Long): Sticker? {
+        custom.get(id)?.let { return it }
+        val sticker = td.send(TdApi.GetCustomEmojiStickers(longArrayOf(id))).stickers.firstOrNull()?.toSticker() ?: return null
+        custom.put(id, sticker)
+        return sticker
+    }
+
     /** "Recent" followed by the installed sticker sets. */
     suspend fun tabs(): List<StickerTab> {
         val sets = td.send(TdApi.GetInstalledStickerSets(TdApi.StickerTypeRegular())).sets

@@ -139,10 +139,10 @@ class DraftComposerTest {
         composer.reply(item(7, "question"))
         composer.type("hi @le")
         composer.mention(MentionCandidate(8, "Lea", null, null, null))
-        composer.sendSticker { replies += it }
+        composer.sendWithReply { replies += it }
         assertEquals(Composer.New, composer.mode)
         assertEquals("hi Lea ", composer.text)
-        composer.sendSticker { replies += it }
+        composer.sendWithReply { replies += it }
         composer.send()
         runCurrent()
         assertEquals(listOf(7L, null), replies)
@@ -156,10 +156,10 @@ class DraftComposerTest {
         val first = item(7, "question")
         val next = item(8, "another")
         composer.reply(first)
-        composer.sendSticker { error("refused") }
+        composer.sendWithReply { error("refused") }
         runCurrent()
         assertEquals(Composer.Reply(first), composer.mode)
-        composer.sendSticker { error("refused") }
+        composer.sendWithReply { error("refused") }
         composer.reply(next)
         runCurrent()
         assertEquals(Composer.Reply(next), composer.mode)

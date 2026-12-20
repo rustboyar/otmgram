@@ -9,6 +9,8 @@ sealed interface SpanKind {
     /** [hidden]: the text shown isn't the address, so opening it asks first. */
     data class Link(val url: String, val hidden: Boolean) : SpanKind
 
+    data class Emoji(val id: Long) : SpanKind
+
     data object Bold : SpanKind
 
     data object Italic : SpanKind
@@ -33,6 +35,7 @@ private fun kindOf(type: TdApi.TextEntityType, shown: String): SpanKind? = when 
     is TdApi.TextEntityTypeTextUrl -> link(type.url, hidden = shown.trim() != type.url)
     is TdApi.TextEntityTypeEmailAddress -> link("mailto:$shown", hidden = false)
     is TdApi.TextEntityTypePhoneNumber -> link("tel:" + shown.filter { it.isDigit() || it == '+' }, hidden = false)
+    is TdApi.TextEntityTypeCustomEmoji -> SpanKind.Emoji(type.customEmojiId)
     is TdApi.TextEntityTypeBold -> SpanKind.Bold
     is TdApi.TextEntityTypeItalic -> SpanKind.Italic
     is TdApi.TextEntityTypeStrikethrough -> SpanKind.Strikethrough

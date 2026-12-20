@@ -33,9 +33,9 @@ class MessageRepository @Inject constructor(
     private val visibility: AppVisibility,
 ) {
     /** Sends a square video message of [length] px from a local file. */
-    suspend fun sendVideoNote(chatId: Long, file: File, duration: Int, length: Int) {
+    suspend fun sendVideoNote(chatId: Long, file: File, duration: Int, length: Int, replyToMessageId: Long? = null) {
         val videoNote = TdApi.InputVideoNote(TdApi.InputFileLocal(file.path), null, duration, length)
-        td.send(TdApi.SendMessage(chatId, null, null, null, null, TdApi.InputMessageVideoNote(videoNote, null)))
+        td.send(TdApi.SendMessage(chatId, null, replyToMessageId?.let { TdApi.InputMessageReplyToMessage(it, null, 0, "") }, null, null, TdApi.InputMessageVideoNote(videoNote, null)))
     }
 
     /**
@@ -256,13 +256,13 @@ class ChatSession internal constructor(
         send(TdApi.InputMessageSticker(input, sticker.emoji), replyToMessageId)
     }
 
-    suspend fun sendLocation(latitude: Double, longitude: Double, accuracy: Double) {
-        send(TdApi.InputMessageLocation(TdApi.Location(latitude, longitude, accuracy)))
+    suspend fun sendLocation(latitude: Double, longitude: Double, accuracy: Double, replyToMessageId: Long? = null) {
+        send(TdApi.InputMessageLocation(TdApi.Location(latitude, longitude, accuracy)), replyToMessageId)
     }
 
-    suspend fun sendVoice(recording: VoiceRecording) {
+    suspend fun sendVoice(recording: VoiceRecording, replyToMessageId: Long? = null) {
         val voice = TdApi.InputVoiceNote(TdApi.InputFileLocal(recording.file.path), recording.duration, recording.waveform)
-        send(TdApi.InputMessageVoiceNote(voice, null, null))
+        send(TdApi.InputMessageVoiceNote(voice, null, null), replyToMessageId)
     }
 
     /**

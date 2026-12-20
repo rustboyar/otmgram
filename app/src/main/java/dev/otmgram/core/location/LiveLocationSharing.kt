@@ -53,10 +53,11 @@ class LiveLocationSharing @Inject constructor(
     val failures: SharedFlow<LiveFailure> = _failures.asSharedFlow()
 
     /** Needs location permission; must be called while the app is in the foreground. */
-    fun start(chatId: Long, chatTitle: String, periodSeconds: Int) {
+    fun start(chatId: Long, chatTitle: String, periodSeconds: Int, replyTo: Long? = null) {
         val intent = Intent(context, LiveLocationService::class.java)
             .setAction(LiveLocationService.ACTION_START)
             .putExtra(LiveLocationService.EXTRA_CHAT_ID, chatId)
+            .putExtra(LiveLocationService.EXTRA_REPLY_ID, replyTo ?: 0L)
             .putExtra(LiveLocationService.EXTRA_CHAT_TITLE, chatTitle)
             .putExtra(LiveLocationService.EXTRA_PERIOD, periodSeconds)
         ContextCompat.startForegroundService(context, intent)

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -38,12 +39,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -73,6 +77,8 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
@@ -82,9 +88,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.zIndex
 import dev.otmgram.R
 import dev.otmgram.core.media.AudioState
+import dev.otmgram.core.td.TdException
 import dev.otmgram.ui.embed.MediaLink
 import dev.otmgram.ui.format.formatTime
 import dev.otmgram.ui.highlight
@@ -116,6 +124,7 @@ fun MessageBubble(
     onPlayVoice: VoiceActions,
     onVideoNoteSound: () -> Unit,
     modifier: Modifier = Modifier,
+    onSubmit: (Set<Int>) -> Unit = {},
     onOpenReply: (messageId: Long) -> Unit = {},
     onOpenLink: (MediaLink) -> Unit = {},
     highlight: Highlight? = null,
@@ -219,6 +228,7 @@ fun MessageBubble(
                     onOpenMedia = if (selecting) onToggleSelected else onOpenMedia,
                     onPlayVoice = onPlayVoice,
                     onVideoNoteSound = onVideoNoteSound,
+                    onSubmit = onSubmit,
                     onOpenReply = onOpenReply,
                     onOpenLink = if (selecting) ({ onToggleSelected() }) else onOpenLink,
                     onCancelUpload = if (message.status == MessageStatus.Sending && !selecting) onDiscard else null,
@@ -259,6 +269,7 @@ private fun Bubble(
     onOpenMedia: () -> Unit,
     onPlayVoice: VoiceActions,
     onVideoNoteSound: () -> Unit,
+    onSubmit: (Set<Int>) -> Unit,
     onOpenReply: (Long) -> Unit,
     onOpenLink: (MediaLink) -> Unit,
     onCancelUpload: (() -> Unit)?,
@@ -374,15 +385,17 @@ private fun Bubble(
             }
             Text(
                 text,
+                inlineContent = remember(message.spans) { emojiContent(message.spans) },
                 style = OtmType.Body,
                 color = Otm.Ink,
-                fontStyle = if (message.isMediaPlaceholder) FontStyle.Italic else FontStyle.Normal,
+                fontStyle = if (message.isMediaPlaceholder && message.choices == null) FontStyle.Italic else FontStyle.Normal,
                 modifier = textPadding
                     .then(if (media != null) Modifier.padding(top = 4.dp) else Modifier)
                     // Text with links handles touches itself, so the bubble wouldn't get a long
                     // press (the menu) on it.
                     .then(if (!selecting && message.spans.any { it.kind is SpanKind.Link || it.kind == SpanKind.Spoiler }) Modifier.onLongPressFirst(onLongClick) else Modifier),
             )
+            message.choices?.let { ChoicePanel(it, selecting, onSubmit) }
             // The text shown isn't the address: say where it really goes.
             confirmLink?.let { url ->
                 OtmDialog(
@@ -620,9 +633,18 @@ private fun messageText(
     onReveal: (Int) -> Unit,
     onLink: (SpanKind.Link) -> Unit,
 ): AnnotatedString = buildAnnotatedString {
-    append(text)
+    var cursor = 0
+    for (span in spans.sortedBy { it.start }) {
+        val emoji = span.kind as? SpanKind.Emoji ?: continue
+        if (span.start < cursor || spans.any { it.kind == SpanKind.Spoiler && it.start < span.end && it.end > span.start }) continue
+        append(text, cursor, span.start)
+        appendInlineContent(emoji.id.toString(), text.substring(span.start, span.end))
+        cursor = span.end
+    }
+    append(text, cursor, text.length)
     spans.forEachIndexed { i, span ->
         when (val kind = span.kind) {
+            is SpanKind.Emoji -> Unit
             is SpanKind.Link -> addLink(
                 LinkAnnotation.Clickable("link", LINK_STYLE) { onLink(kind) },
                 span.start,
@@ -652,3 +674,19 @@ private const val FLASH_IN_MS = 150
 private const val FLASH_OUT_MS = 1_100
 private const val BOUNCE_SCALE = 1.05f
 private const val SELECT_MS = 180
+
+private fun emojiContent(spans: List<TextSpan>): Map<String, InlineTextContent> =
+    spans.mapNotNull { (it.kind as? SpanKind.Emoji)?.id }.distinct().associate { id ->
+        id.toString() to InlineTextContent(Placeholder(1.25.em, 1.25.em, PlaceholderVerticalAlign.Center)) { fallback ->
+            val stickers = LocalStickers.current
+            val media by produceState<MessageMedia.Sticker?>(null, id, stickers) {
+                try {
+                    value = stickers?.customEmoji(id)?.toMedia()
+                } catch (_: TdException) {
+                    // The Unicode alternative stays visible offline.
+                }
+            }
+            media?.let { StickerView(it, Modifier.fillMaxSize(), fallbackEmoji = fallback, inline = true) }
+                ?: Text(fallback, style = OtmType.Body)
+        }
+    }

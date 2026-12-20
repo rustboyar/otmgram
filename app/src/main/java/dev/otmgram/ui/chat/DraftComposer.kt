@@ -155,8 +155,14 @@ class DraftComposer(
         }
     }
 
-    /** A sticker uses the reply once, leaving any typed text, mentions or edit in place. */
-    fun sendSticker(send: suspend (replyToMessageId: Long?) -> Unit) {
+    /** A non-text send uses the reply once, leaving any typed text, mentions or edit in place. */
+    val replyId: Long? get() = (mode as? Composer.Reply)?.message?.id
+
+    fun sentReply(id: Long) {
+        if (replyId == id) mode = Composer.New
+    }
+
+    fun sendWithReply(send: suspend (replyToMessageId: Long?) -> Unit) {
         val reply = mode as? Composer.Reply
         val draft = text
         if (reply != null) mode = Composer.New

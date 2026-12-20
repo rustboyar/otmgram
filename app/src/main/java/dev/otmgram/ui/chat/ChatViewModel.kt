@@ -470,9 +470,19 @@ class ChatViewModel @Inject constructor(
         action { session.toggleReaction(message.id, emoji) }
     }
 
+    fun submitChoices(message: MessageItem, selected: Set<Int>) = action {
+        val choices = message.choices?.takeIf { it.enabled } ?: return@action
+        if (choices.tasks) {
+            val done = choices.rows.filter { it.checked }.map { it.id }.toSet()
+            td.send(TdApi.MarkChecklistTasksAsDone(chatId, message.id, (selected - done).toIntArray(), (done - selected).toIntArray()))
+        } else {
+            td.send(TdApi.SetPollAnswer(chatId, message.id, selected.sorted().toIntArray()))
+        }
+    }
+
     fun sendSticker(sticker: Sticker) {
         stickers.close()
-        composer.sendSticker { replyId -> session.sendSticker(sticker, replyToMessageId = replyId) }
+        composer.sendWithReply { replyId -> session.sendSticker(sticker, replyToMessageId = replyId) }
     }
 
     /** Starts recording a voice message; the microphone permission must be granted. */
@@ -487,7 +497,7 @@ class ChatViewModel @Inject constructor(
 
     fun sendVoice() {
         val recording = voiceRecorder.stop() ?: return
-        action { session.sendVoice(recording) }
+        composer.sendWithReply { session.sendVoice(recording, it) }
     }
 
     fun cancelVoice() = voiceRecorder.cancel()
@@ -504,10 +514,10 @@ class ChatViewModel @Inject constructor(
         chatId,
         current = locationSource::current,
         lastKnown = locationSource::lastKnown,
-        send = { session.sendLocation(it.latitude, it.longitude, it.accuracy.toDouble()) },
+        send = { point -> composer.sendWithReply { session.sendLocation(point.latitude, point.longitude, point.accuracy.toDouble(), it) } },
         liveShare = liveLocation.share,
         liveFailures = liveLocation.failures,
-        startSharing = { period -> liveLocation.start(chatId, header.value?.title.orEmpty(), period) },
+        startSharing = { period -> composer.sendWithReply { liveLocation.start(chatId, header.value?.title.orEmpty(), period, it) } },
         stopSharing = liveLocation::stop,
         strings = strings,
         notify = { notice = it },

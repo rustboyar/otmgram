@@ -28,7 +28,7 @@ data class MediaRoute(val chatId: Long, val messageId: Long)
 data class MapRoute(val chatId: Long, val messageId: Long)
 
 @Serializable
-data class VideoNoteRoute(val chatId: Long)
+data class VideoNoteRoute(val chatId: Long, val replyId: Long? = null)
 
 /** A person's profile ([userId]) or a group's ([chatId]): one of the two is set. */
 @Serializable

@@ -107,7 +107,7 @@ import kotlin.math.abs
 fun ChatScreen(
     onBack: () -> Unit,
     onOpenMedia: (chatId: Long, messageId: Long) -> Unit,
-    onRecordVideoNote: (chatId: Long) -> Unit,
+    onRecordVideoNote: (chatId: Long, replyId: Long?) -> Unit,
     onOpenMap: (chatId: Long, messageId: Long) -> Unit,
     onOpenEmbed: (url: String) -> Unit,
     onOpenProfile: (ProfileRoute) -> Unit,
@@ -357,6 +357,7 @@ fun ChatScreen(
                                             viewModel.startSelecting(listOf(message))
                                         },
                                         onReactionClick = { viewModel.toggleReaction(message, it) },
+                                        onSubmit = { viewModel.submitChoices(message, it) },
                                         onOpenMedia = {
                                             when (val media = message.media) {
                                                 is MessageMedia.Location -> onOpenMap(viewModel.chatId, message.id)
@@ -486,7 +487,7 @@ fun ChatScreen(
                         onStickers = onStickers,
                         focus = focus,
                         onAttach = onAttach,
-                        onRecordVideoNote = { onRecordVideoNote(viewModel.chatId) },
+                        onRecordVideoNote = { onRecordVideoNote(viewModel.chatId, viewModel.composer.replyId) },
                     )
                 }
             }

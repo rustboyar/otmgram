@@ -131,7 +131,7 @@ private class RichMessageText(private val strings: Strings) {
             is TdApi.RichTextUrl -> text(node.text, TdApi.TextEntityTypeTextUrl(node.url))
             is TdApi.RichTextEmailAddress -> text(node.text, TdApi.TextEntityTypeTextUrl("mailto:${node.emailAddress}"))
             is TdApi.RichTextPhoneNumber -> text(node.text, TdApi.TextEntityTypeTextUrl("tel:${node.phoneNumber}"))
-            is TdApi.RichTextCustomEmoji -> out.append(node.alternativeText)
+            is TdApi.RichTextCustomEmoji -> text(TdApi.RichTextPlain(node.alternativeText), TdApi.TextEntityTypeCustomEmoji(node.customEmojiId))
             is TdApi.RichTextMathematicalExpression -> out.append(node.expression)
             is TdApi.RichTextUnderline -> text(node.text)
             is TdApi.RichTextMarked -> text(node.text)

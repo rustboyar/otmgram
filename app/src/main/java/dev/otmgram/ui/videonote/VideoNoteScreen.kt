@@ -81,7 +81,7 @@ import java.util.concurrent.TimeUnit
 
 /** Records a round video message and sends it; dark, the circle is the camera. */
 @Composable
-fun VideoNoteScreen(onDone: () -> Unit, modifier: Modifier = Modifier, viewModel: VideoNoteViewModel = hiltViewModel()) {
+fun VideoNoteScreen(onDone: () -> Unit, onSent: () -> Unit = onDone, modifier: Modifier = Modifier, viewModel: VideoNoteViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val permissions = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
     var granted by remember {
@@ -96,7 +96,7 @@ fun VideoNoteScreen(onDone: () -> Unit, modifier: Modifier = Modifier, viewModel
         if (!granted) granted = permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
         onPauseOrDispose {}
     }
-    LaunchedEffect(viewModel.state) { if (viewModel.state == VideoNoteState.Sent) onDone() }
+    LaunchedEffect(viewModel.state) { if (viewModel.state == VideoNoteState.Sent) onSent() }
     DarkSystemBars()
 
     Box(modifier.fillMaxSize().background(Otm.Night).safeDrawingPadding()) {

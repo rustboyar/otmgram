@@ -45,7 +45,8 @@ class VideoNoteViewModel @Inject constructor(
     /** Sending finishes even if the camera screen is left meanwhile. */
     private val lasting = appScope.onMain()
 
-    private val chatId: Long = savedState.toRoute<VideoNoteRoute>().chatId
+    private val route = savedState.toRoute<VideoNoteRoute>()
+    private val chatId = route.chatId
 
     /** Who the circle goes to, shown above the camera. */
     var chatTitle by mutableStateOf("")
@@ -75,7 +76,7 @@ class VideoNoteViewModel @Inject constructor(
         }) {
             val videoNote = transcoder.videoNote(recording)
             val duration = withContext(Dispatchers.IO) { outgoing.videoInfo(videoNote) }.duration.coerceAtLeast(1)
-            messages.sendVideoNote(chatId, videoNote, duration, MediaTranscoder.VIDEO_NOTE_SIZE)
+            messages.sendVideoNote(chatId, videoNote, duration, MediaTranscoder.VIDEO_NOTE_SIZE, route.replyId)
             state = VideoNoteState.Sent
         }
     }

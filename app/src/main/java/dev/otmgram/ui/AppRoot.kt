@@ -115,11 +115,21 @@ private fun MainNavHost(openChatId: Long?, viewModel: RootViewModel = hiltViewMo
         screen<FolderRoute>(navController) {
             ChangeFolderScreen(onBack = navController::popBackStack)
         }
-        screen<ChatRoute>(navController) {
+        screen<ChatRoute>(navController) { entry ->
+            val model: dev.otmgram.ui.chat.ChatViewModel = hiltViewModel()
+            LaunchedEffect(entry) {
+                entry.savedStateHandle.getStateFlow("sentReply", 0L).collect { id ->
+                    if (id != 0L) {
+                        model.composer.sentReply(id)
+                        entry.savedStateHandle["sentReply"] = 0L
+                    }
+                }
+            }
             ChatScreen(
+                viewModel = model,
                 onBack = navController::popBackStack,
                 onOpenMedia = { chatId, messageId -> navController.navigate(MediaRoute(chatId, messageId)) },
-                onRecordVideoNote = { chatId -> navController.navigate(VideoNoteRoute(chatId)) },
+                onRecordVideoNote = { chatId, reply -> navController.navigate(VideoNoteRoute(chatId, reply)) },
                 onOpenMap = { chatId, messageId -> navController.navigate(MapRoute(chatId, messageId)) },
                 onOpenEmbed = { url -> navController.navigate(EmbedRoute(url)) },
                 onOpenProfile = { navController.navigate(it) },
@@ -141,8 +151,12 @@ private fun MainNavHost(openChatId: Long?, viewModel: RootViewModel = hiltViewMo
         screen<MapRoute>(navController) {
             MapScreen(onBack = navController::popBackStack)
         }
-        screen<VideoNoteRoute>(navController) {
-            VideoNoteScreen(onDone = navController::popBackStack)
+        screen<VideoNoteRoute>(navController) { entry ->
+            val reply = entry.toRoute<VideoNoteRoute>().replyId
+            VideoNoteScreen(onDone = navController::popBackStack, onSent = {
+                if (reply != null) navController.previousBackStackEntry?.savedStateHandle?.set("sentReply", reply)
+                navController.popBackStack()
+            })
         }
         screen<MediaRoute>(navController) {
             MediaViewerScreen(onBack = navController::popBackStack)

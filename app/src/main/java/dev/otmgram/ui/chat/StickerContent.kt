@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -19,6 +20,7 @@ import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.rememberLottieComposition
 import dev.otmgram.core.log.AppLog
 import dev.otmgram.data.StickerKind
+import dev.otmgram.data.StickerRepository
 import dev.otmgram.ui.media.rememberDownloadedPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,7 +30,7 @@ import java.io.IOException
 import java.util.zip.GZIPInputStream
 
 @Composable
-fun StickerView(media: MessageMedia.Sticker, modifier: Modifier = Modifier, animate: Boolean = true, fallbackEmoji: String? = null) {
+fun StickerView(media: MessageMedia.Sticker, modifier: Modifier = Modifier, animate: Boolean = true, fallbackEmoji: String? = null, inline: Boolean = false) {
     // Android's decoders don't support transparent video: show the still thumbnail.
     val fileId = if (media.kind == StickerKind.Video) media.thumbnailFileId else media.fileId
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -43,7 +45,7 @@ fun StickerView(media: MessageMedia.Sticker, modifier: Modifier = Modifier, anim
                     LottieAnimation(composition, iterations = LottieConstants.IterateForever, enableMergePaths = true, modifier = Modifier.fillMaxSize())
                 composition != null ->
                     LottieAnimation(composition, progress = { 0f }, enableMergePaths = true, modifier = Modifier.fillMaxSize())
-                fallbackEmoji != null -> Text(fallbackEmoji, fontSize = 56.sp)
+                fallbackEmoji != null -> Text(fallbackEmoji, fontSize = if (inline) 16.sp else 56.sp)
             }
         }
     }
@@ -78,3 +80,5 @@ private fun readTgs(file: File): String? = try {
 
 /** Telegram allows 64 KB packed; real ones unpack to a few hundred KB. */
 private const val TGS_MAX_BYTES = 2 * 1024 * 1024
+
+internal val LocalStickers = staticCompositionLocalOf<StickerRepository?> { null }

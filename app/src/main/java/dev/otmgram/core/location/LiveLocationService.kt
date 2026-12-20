@@ -91,7 +91,7 @@ class LiveLocationService : Service() {
                 shareJob?.cancel()
                 shareJob = scope.launch {
                     stopCurrent()
-                    share(chatId, period, share.endsAt)
+                    share(chatId, period, share.endsAt, intent.getLongExtra(EXTRA_REPLY_ID, 0L))
                 }
             }
             ACTION_STOP -> {
@@ -107,7 +107,7 @@ class LiveLocationService : Service() {
     }
 
     @RequiresPermission(anyOf = [Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION])
-    private suspend fun share(chatId: Long, period: Int, endsAt: Int) {
+    private suspend fun share(chatId: Long, period: Int, endsAt: Int, replyId: Long) {
         var sent = false
         try {
             val first = locations.current() ?: run {
@@ -116,7 +116,7 @@ class LiveLocationService : Service() {
                 return quit()
             }
             sharing.share.value?.let { sharing.update(it.copy(located = true)) }
-            this.messageId = sendLiveLocation(chatId, period, first)
+            this.messageId = sendLiveLocation(chatId, period, first, replyId)
             sent = true
             AppLog.i(TAG, "Live location message confirmed")
             this.chatId = chatId
@@ -142,7 +142,7 @@ class LiveLocationService : Service() {
      * Sends the message and returns its final id, known only once Telegram confirms it.
      * Throws if Telegram rejects it or doesn't answer within [SEND_TIMEOUT_MS].
      */
-    private suspend fun sendLiveLocation(chatId: Long, period: Int, location: Location): Long {
+    private suspend fun sendLiveLocation(chatId: Long, period: Int, location: Location, replyId: Long): Long {
         // Results by the message's temporary id: its final id, or why it failed.
         val results = ConcurrentHashMap<Long, Result<Long>>()
         var pendingId: Long? = null
@@ -167,7 +167,8 @@ class LiveLocationService : Service() {
         }
         try {
             val content = TdApi.InputMessageLiveLocation(liveLocation(location, period))
-            val sent = td.send(TdApi.SendMessage(chatId, null, null, null, null, content))
+            val reply = replyId.takeIf { it != 0L }?.let { TdApi.InputMessageReplyToMessage(it, null, 0, "") }
+            val sent = td.send(TdApi.SendMessage(chatId, null, reply, null, null, content))
             pendingId = sent.id
             settle()
             val id = withTimeoutOrNull(SEND_TIMEOUT_MS) { finalId.await() }
@@ -288,6 +289,7 @@ class LiveLocationService : Service() {
         const val ACTION_START = "dev.otmgram.action.START_LIVE_LOCATION"
         const val ACTION_STOP = "dev.otmgram.action.STOP_LIVE_LOCATION"
         private const val ACTION_END = "dev.otmgram.action.END_LIVE_LOCATION"
+        const val EXTRA_REPLY_ID = "replyId"
         const val EXTRA_CHAT_ID = "chatId"
         const val EXTRA_CHAT_TITLE = "chatTitle"
         const val EXTRA_PERIOD = "period"
