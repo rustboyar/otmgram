@@ -20,8 +20,16 @@ Telegram.
   background (no Google services needed), or a regular check
 - Message text in notifications is off unless you turn it on, and never on the lock screen
 
-Not there, on purpose: other chats, channels, calls, stories, secret chats, several
-accounts, managing contacts, starting new chats. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+## In development after 0.8.4
+
+- Polls, quizzes, interactive checklists, inline custom emoji and selected text in replies
+- Video streaming with seeking, photo edits, voice previews and a share target in Android
+- Day, Evening and System in Settings → Appearance
+- Search by sender or attachment type, jump to a date, bookmark a message on this device or put a conversation on the home screen
+- Experimental one-to-one voice and video calls for people in the selected folder. Use Instant notifications for background ringing. Open the alert to answer, or decline from the notification. Testing so far covers local peers on an emulator. Calling another Telegram client still needs verification on real devices.
+
+The app stays within one folder and excludes channels, stories, secret chats, multiple
+accounts, contact management and starting new chats. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Install
 
@@ -48,9 +56,12 @@ Otmgram's settings, and allow it to run in the background when it asks.
 Otmgram has no analytics, no ads and no crash reporting. It connects to:
 
 - **Telegram**, for everything to do with your account
+- **Your call partner** in development builds, when Telegram allows a direct connection. A direct connection can expose your IP address to the other participant
 - **[OpenFreeMap](https://openfreemap.org)**, for map tiles when a location is shown; message
   previews load only city-level tiles, so the server learns just the rough area
 - **YouTube, Instagram or TikTok**, only when you tap a link to play it
+
+In development builds, the optional conversation widget displays the chosen chat title on the home screen. Bookmarks store message IDs locally. Signing out clears both settings.
 
 Its database is encrypted with a key kept in Android's Keystore. Logs stay on the phone,
 without message text or names, until you share them from Settings. More in
@@ -73,3 +84,7 @@ Otmgram is free software under the [GNU General Public License v3.0 or later](LI
 It bundles the Fraunces and Inter fonts, under the [SIL Open Font License](licenses/),
 [tungsten](https://github.com/ian-te/tungsten)'s film looks (MIT, [licenses/](licenses/)), and
 builds on [TDLib](https://github.com/tdlib/td) (Boost Software License).
+
+Development builds include [NTgCalls 4.0.0-rc02](https://github.com/pytgcalls/ntgcalls/tree/v4.0.0-rc02)
+for one-to-one calls. See the [LGPL v3](licenses/NTgCalls-LGPL-3.0.txt) and
+[third-party notices](licenses/NTgCalls-THIRD-PARTY-NOTICES.md).

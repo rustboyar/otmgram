@@ -5,6 +5,18 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+### Added
+- Vote in polls and quizzes, update checklists, see inline custom emoji and read the quoted part of a reply
+- Reply with a voice message, round video, location or live location
+- Stream and seek through videos. Reply, forward or delete from the media viewer when permitted
+- Review Android shares before sending. Crop a photo to a square, rotate it, draw on it or add text. Listen to a voice recording before sending
+- Choose Day, Evening or System in Settings → Appearance
+- Filter chat search by sender or content type, jump to a date, bookmark messages locally and add a conversation widget to the home screen
+- Experimental one-to-one voice and video calls with in-app answering, mute, audio routing, camera controls and an ongoing call notification
+
+### Changed
+- More descriptive previews for Telegram message and notification types, with a coverage check against the bundled TDLib schema
+
 ## 0.8.4 - 2026-12-20
 
 ### Fixed

@@ -27,7 +27,7 @@ they are. For building and testing, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 - Chat types: private chats and groups. No channels, no forum topics (forum groups show as one history)
 - Links, @mentions and "forwarded from" headers don't lead to other chats: web links open in the browser, everything else is plain text
-- Calls within Otmgram, stories, secret chats and several accounts are outside the app’s scope. Inline custom emoji appear as plain emoji.
+- Stories, secret chats and several accounts remain outside the app’s scope. Some uncommon Telegram messages have a short description only. `CompatibilityTest` checks message and push content types against the bundled TDLib API.
 
 ## Telegram connection
 
@@ -51,7 +51,10 @@ they are. For building and testing, see [DEVELOPMENT.md](DEVELOPMENT.md).
 - While the app is in the background, an open chat is closed for Telegram (`closeChat`; reopened on return), as an open chat gets all its updates, and the chat list stops reloading (`AppVisibility`); the process lives for days with Instant notifications
 - A chat opens where it was left, while the app runs (`ChatPositions`: the message at the bottom of the screen and its offset; loaded with the newest pages if it's within 4, else around it, as a jump). Left at the newest, or for the first time, it opens at the first unread message, else at the newest
 - Messages are marked as read as they show on screen (`viewMessages`), including every message in an album. TDLib tracks reactions for recently viewed messages in open chats, so scrolling back or reopening a chat reports them again. Groups show the sender's name above the first of their messages in a row and their picture beside the last (a row ends at a day's line)
-- Find in chat (`searchChatMessages`), stepping through highlighted matches
+- In-chat search uses `searchChatMessages` with optional sender and type filters. The calendar uses `getChatMessageByDate` at the end of the selected local day. Bookmarks keep IDs in local preferences and look up the messages through TDLib.
+- Long-pressing a message opens its actions, including bookmarking. The launcher widget saves the selected chat ID, displays the title and checks folder membership again on opening. Logout clears bookmarks and widgets.
+- The poll panel maps shuffled options back to TDLib option indices. Checklists use task IDs. Permission and voting state come from the message and are refreshed by TDLib updates. Explicit quotes take precedence over a preview of the entire original.
+- Custom emoji use inline Compose content and the sticker renderer. The repository caches up to 256 resolved stickers in memory and clears them at logout. Unicode remains visible if a sticker cannot be loaded.
 - Mentions (`Mentions.kt`): an "@" typed at the start or after a space, in a group, lists matching members (`searchChatMembers`, without you) over the input bar. A pick puts in "@username", which Telegram finds in the text itself, or the name, which `DraftComposer` links to the person (`textEntityTypeMentionName`) where it still is when sent
 - Jumping to a message that isn't loaded (a search result, a pinned or replied-to one) loads the messages around it in its place, in one request, as Telegram does; scrolling loads more either way, and ↓ goes back to the newest. Meanwhile new messages aren't added (they'd leave a gap); sending something brings the newest back. The list glides to the message jumped to (from far away it jumps close first, so the glide stays short); it's then marked for 2.5 s: a band across the row, a ring round the bubble and a small bounce. While scrolling, the day of the top row floats over the list
 - Pinned messages: the bar under the title shows the newest; a tap goes to it and moves the bar on to the next older one ("Pinned message 2 of 3"), and with several, a button lists them all. Pin and unpin from the message menu where `canBePinned` allows, for everyone, without notifying
@@ -64,7 +67,7 @@ they are. For building and testing, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 - Albums (`mediaAlbumId`) show in one bubble: photos and videos in rows of up to three, each row as tall as its pictures' shapes allow, the caption below. The menu, reactions and time belong to the captioned message (or the first); forwarding, selecting and deleting take the whole album. An album with several captions, or one that failed to send, shows as separate messages
 - Photos full screen with zoom; swiping through an album
-- Videos: thumbnail in the bubble, played full screen with ExoPlayer once downloaded (no streaming); hardware decoders first, software ones when those fail (as the emulator's do)
+- The video player uses Media3. `TelegramVideoSource` reads windows of up to 512 KiB on the loader thread, requesting only missing ranges from TDLib. It retries with a full download on streaming failures. The viewer checks message permissions before offering reply, forward and delete.
 - Voice messages: waveform with progress, one shared player (`AudioPlayer`); a tap or drag on the waveform jumps there (starting it there if it wasn't playing), and 1× / 1.5× / 2× is kept for the next ones
 - Round videos: play muted in place (their sound not decoded), clipped to a circle; a tap turns the sound on and grows it (190 → 280 dp), scrolled into view
 - GIFs loop muted in place
@@ -75,6 +78,9 @@ they are. For building and testing, see [DEVELOPMENT.md](DEVELOPMENT.md).
 - Links to YouTube (videos, Shorts, youtu.be), Instagram (posts, reels) and TikTok (videos, short links) get a card under the text, with the title and picture of Telegram's preview when there is one. A tap plays it full screen in the site's own embed player in a WebView: youtube-nocookie, instagram.com/p/…/embed, TikTok's player/v1 (short links followed first). No login. Nothing reaches the site before the tap; its cookies and storage are dropped on leaving; navigating away from the player opens the site's app or the browser, as does "Open in app". YouTube plays only inside a page of the app's (the embedder it requires). Rotating keeps it playing (the activity handles rotation itself)
 
 ## Sending media
+
+- The Android share target accepts text and granted content URIs. The user chooses a chat in the selected folder and reviews the content before sending. Attachment captions remain separate from the existing draft until confirmation.
+- The photo editor works on a private copy up to 2560 pixels on its longest side. It supports rotation, a square crop, drawing and text. Voice recordings can be reviewed and discarded before sending.
 
 - Photos and videos through the system photo picker, copied for TDLib, previewed with a caption and the estimated size; several go as an album (caption on the first). Videos go with their first frame as the thumbnail, as Telegram's apps send them
 - Quality, chosen per send (default in Settings, HD unless changed): SD scales photos to 1280 px on the long side as JPEG and re-encodes videos to 480p H.264 (short side), about 1.2 Mbps; HD to 2560 px and 720p, about 2.5 Mbps; Original sends them as they are. AAC audio; frames stored upright, without a rotation flag. Media already that small stays as it is (Telegram recompresses photos to at most 2560 px, but never videos)
@@ -114,12 +120,18 @@ they are. For building and testing, see [DEVELOPMENT.md](DEVELOPMENT.md).
 - Settings ask to turn off battery optimization for the app while it's on (Android's own dialog), since it can close the connection
 - Earlier versions used Telegram's push through UnifiedPush (ntfy). Telegram skipped pushes for minutes after a client was connected or online, so messages came up to an hour late (the backup check); the app now tells Telegram to stop pushing once, on update
 - Periodic: every 15 min, 30 min, 1 h or 3 h. Android's Doze may delay checks while the phone is idle
-- Calls (`sync/CallNotifier`): an incoming call (`updateCall`, pending, not outgoing) from someone of the folder rings on its own channel, with the ringtone repeating until it's cancelled; the lock screen gets no name. Otmgram has no call engine, so the notification opens Telegram's app, if one is installed (`<queries>` lists them), or declines (`discardCall`). Any other state of the call removes it. With notifications off nothing rings
+## One-to-one calls
+
+- `sync/Calls` handles pending, accepted, connected and ended calls. It checks folder membership for incoming calls and before dialing or answering. Outgoing calls also check TDLib's voice and video capabilities for the peer. The caller must confirm before dialing.
+- `CallNotifier` rings on the Calls channel when notifications are enabled. The lock screen hides the caller's name. Opening the alert shows the call screen. The user can also decline directly. Reliable background ringing needs an active connection such as Instant.
+- `CallService` runs in the foreground with microphone and optional camera access after user approval. It manages audio focus and routing. A minimized call stays active until ended from the screen, notification or remote endpoint.
+- TDLib negotiates the call and forwards signaling updates. `core/call/CallEngine` uses NTgCalls for audio and video, passing the negotiated key in memory and honoring `allowP2p`. A direct connection can reveal each participant's IP address to the other. The video renderer consumes I420 frames.
+- The opt-in emulator test exercises two local peers. Interoperability with Telegram on physical devices, network transitions, Bluetooth and background ringing still need testing before release.
 
 ## Design
 
 - "Misty sunrise": warm paper with a faint grain, a sky band with slate ridges over the chat list, apricot bubbles for your messages, slate as the one accent, soft unread pills. Fraunces only for the folder name, Inter for everything else (both OFL, bundled; Inter covers Latin and Cyrillic, Fraunces only Latin)
-- Light only, no colour or font settings
+- Day, Evening and System share one Compose palette interface. The selected appearance is persisted. Evening uses a moonlit mountain scene, dark surfaces and light system bar icons.
 - Built by hand in Compose: `ui/theme` holds the palette, type, line icons, and components (sky band, buttons, pills, fields, generated pattern avatars for chats without a photo, sheets, dialogs)
 - Things to tap that are drawn smaller than 48 dp keep 48 dp of room around them
 - Motion: quick enough not to wait for, slow enough to follow. Small changes take about 160 ms (bars fading between chat, search and selection; the menu growing from the tapped bubble; the jump button); chat rows fade in and move with a soft spring; scrolling to a message glides only the last 12 rows. Pages slide in 280 ms (`AppRoot`)
@@ -144,5 +156,4 @@ they are. For building and testing, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Ideas, not built
 
-- Forwarding from the media viewer, a "my location" button on the map
-- Streaming videos
+- A "my location" button on the map

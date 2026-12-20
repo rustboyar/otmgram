@@ -55,6 +55,21 @@ scripts/ui-tests.sh          # UI tests on a device; keeps the app's data (unlik
 - UI tests on a device: bubble states and their accessibility actions, the delete dialog, what a locked phone shows of a notification, and that compressed videos are stored upright. Not `connectedAndroidTest`, which uninstalls the app and so logs it out
 - No CI: building TDLib takes too long for it
 
+### Local call tests
+
+Use a disposable emulator with emulated cameras, virtual microphone input and no signed-in Telegram account.
+Set `ANDROID_SERIAL` to that emulator. The following command grants microphone and camera permissions
+on the selected emulator. It runs the confirmation screen and a pair of local WebRTC endpoints,
+including audio delivery and video rendering. It never dials a contact.
+
+```sh
+OTMGRAM_VIRTUAL_DEVICES=yes scripts/ui-tests.sh core.call.CallEngineTest
+```
+
+Check a call between two consenting users on physical devices before shipping. Cover calls to and
+from the official client, relay and direct connections, missed or declined calls, notification
+privacy, speaker and headset routing, camera switching, screen lock and Wi-Fi to mobile handoff.
+
 ## Debug builds and the emulator
 
 Debug builds connect to Telegram's production servers, so use an account you can spare.
