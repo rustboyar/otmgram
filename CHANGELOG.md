@@ -5,6 +5,8 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+## 0.9.2 - 2026-12-20
+
 ### Added
 - Preview your camera privately before starting a video call. The screen identifies the active camera and lets you switch lenses before dialing.
 
