@@ -81,12 +81,14 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.otmgram.R
 import dev.otmgram.core.media.AudioState
+import dev.otmgram.ui.IncomingShare
 import dev.otmgram.ui.ProfileRoute
 import dev.otmgram.ui.format.dayLabel
 import dev.otmgram.ui.format.localDay
@@ -105,6 +107,9 @@ import kotlin.math.abs
 
 @Composable
 fun ChatScreen(
+    resultsHandle: SavedStateHandle,
+    share: IncomingShare?,
+    onShareReviewed: () -> Unit,
     onBack: () -> Unit,
     onOpenMedia: (chatId: Long, messageId: Long) -> Unit,
     onRecordVideoNote: (chatId: Long, replyId: Long?) -> Unit,
@@ -114,6 +119,28 @@ fun ChatScreen(
     modifier: Modifier = Modifier,
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
+    LaunchedEffect(resultsHandle) {
+        if (share != null) {
+            onShareReviewed()
+            viewModel.reviewShare(share)
+        }
+        kotlinx.coroutines.coroutineScope {
+            launch {
+                resultsHandle.getStateFlow("viewerAction", "").collect { command ->
+                    if (command.isNotEmpty()) {
+                        viewModel.viewerAction(command.substringAfter('/').toLong(), command.substringBefore('/'))
+                        resultsHandle["viewerAction"] = ""
+                    }
+                }
+            }
+            resultsHandle.getStateFlow("sentReply", 0L).collect { id ->
+                if (id != 0L) {
+                    viewModel.composer.sentReply(id)
+                    resultsHandle["sentReply"] = 0L
+                }
+            }
+        }
+    }
     val header by viewModel.header.collectAsStateWithLifecycle()
     val recording by viewModel.recording.collectAsStateWithLifecycle()
     val liveShare by viewModel.location.live.collectAsStateWithLifecycle()
@@ -309,7 +336,7 @@ fun ChatScreen(
             liveShare?.let { share ->
                 LiveShareBanner(share, onStop = viewModel.location::stopLive)
             }
-            if (searching) SearchControls(viewModel, header?.isGroup == true)
+            if (searching) SearchControls(search, header?.isGroup == true, viewModel::jumpToDay, viewModel::findSenders)
             if (viewModel.outgoing.preparing) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag("preparing"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(stringResource(R.string.preparing_media) + " ${viewModel.outgoing.preparingItem}/${viewModel.outgoing.itemCount}", style = OtmType.Secondary, color = Otm.InkSoft)
@@ -457,7 +484,7 @@ fun ChatScreen(
                         SelectionActions(onForward = viewModel::forwardSelected, onDelete = viewModel::askDeleteSelected)
                     }
                 }
-                searching -> FindStepper(results, search.index, if (search.filter == SearchFilter()) search.query.orEmpty() else "•", onStep = search::step)
+                searching -> FindStepper(results, search.index, emptyQuery = search.query.isNullOrBlank() && search.filter == SearchFilter(), onStep = search::step)
                 current != null -> RecordingBar(current, onCancel = viewModel::cancelVoice, onSend = viewModel::sendVoice, onReview = viewModel::reviewVoice)
                 viewModel.review != null -> RecordingPreview(
                     viewModel.review?.duration ?: 0,
@@ -544,13 +571,13 @@ fun ChatScreen(
     }
     val outgoing = viewModel.outgoing
     if (outgoing.files.isNotEmpty()) {
-        FilesPreviewScreen(outgoing.files, title, viewModel.composer.initialCaption, onSend = viewModel::sendFiles, onDismiss = outgoing::cancelFiles)
+        FilesPreviewScreen(outgoing.files, title, outgoing.initialCaption(viewModel.composer.initialCaption), onSend = viewModel::sendFiles, onDismiss = outgoing::cancelFiles)
     }
     if (outgoing.media.isNotEmpty()) {
         val quality by viewModel.sendQuality.collectAsStateWithLifecycle()
         MediaPreviewScreen(
             outgoing.media, title, quality, outgoing.sizes,
-            initialCaption = viewModel.composer.initialCaption,
+            initialCaption = outgoing.initialCaption(viewModel.composer.initialCaption),
             onSend = viewModel::sendMedia, onDismiss = outgoing::cancelMedia,
             films = viewModel.films,
             onEdited = outgoing::pickMedia,

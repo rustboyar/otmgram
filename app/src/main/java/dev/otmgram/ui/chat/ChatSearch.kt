@@ -39,6 +39,7 @@ class ChatSearch(
         private set
 
     fun filterBy(value: SearchFilter) {
+        if (value == filter && queries.value.first == query.orEmpty()) return
         filter = value
         results = null
         queries.value = query.orEmpty() to value

@@ -30,7 +30,8 @@ class ChatLocation(
     private val current: suspend () -> Location?,
     /** The last position the device knows, at once; can be old, or null. */
     private val lastKnown: () -> Location?,
-    private val send: suspend (Location) -> Unit,
+    private val replyTarget: () -> Long?,
+    private val send: suspend (Location, Long?) -> Unit,
     /** The live share, in whichever chat. */
     liveShare: StateFlow<LiveShare?>,
     liveFailures: Flow<LiveFailure>,
@@ -69,6 +70,7 @@ class ChatLocation(
 
     /** Sends the current position; failing, [onError] says why. */
     fun sendCurrent() {
+        val replyId = replyTarget()
         scope.launchLogged(TAG, onError) {
             locating = true
             val location = try {
@@ -76,7 +78,7 @@ class ChatLocation(
             } finally {
                 locating = false
             }
-            if (location == null) notify(strings.get(R.string.notice_no_location)) else send(location)
+            if (location == null) notify(strings.get(R.string.notice_no_location)) else send(location, replyId)
         }
     }
 

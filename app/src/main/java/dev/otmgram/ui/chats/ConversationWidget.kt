@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.otmgram.MainActivity
@@ -36,9 +37,9 @@ import dev.otmgram.ui.theme.paper
 /** A launcher tile for one chosen conversation. Only the id is persisted. */
 class ConversationWidget : AppWidgetProvider() {
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
-        val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit()
-        appWidgetIds.forEach { prefs.remove(it.toString()) }
-        prefs.apply()
+        context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit {
+            appWidgetIds.forEach { remove(it.toString()) }
+        }
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -51,7 +52,7 @@ class ConversationWidget : AppWidgetProvider() {
 
         fun refresh(context: Context, chats: List<ChatItem>?) {
             val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
-            if (chats == null) prefs.edit().clear().apply()
+            if (chats == null) prefs.edit { clear() }
             if (chats != null && prefs.all.isEmpty()) return
             val manager = AppWidgetManager.getInstance(context)
             manager.getAppWidgetIds(ComponentName(context, ConversationWidget::class.java)).forEach { id ->
@@ -91,7 +92,7 @@ class WidgetPicker : ComponentActivity() {
                     LazyColumn {
                         items(chats.orEmpty(), key = { it.id }) { chat ->
                             TextButton(onClick = {
-                                getSharedPreferences(ConversationWidget.STORE, MODE_PRIVATE).edit().putLong(id.toString(), chat.id).apply()
+                                getSharedPreferences(ConversationWidget.STORE, MODE_PRIVATE).edit { putLong(id.toString(), chat.id) }
                                 ConversationWidget.update(this@WidgetPicker, id, chat.id, chat.title)
                                 setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
                                 finish()

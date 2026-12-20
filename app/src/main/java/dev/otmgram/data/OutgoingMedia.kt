@@ -61,6 +61,14 @@ class OutgoingMedia @Inject constructor(
     private val files: OutgoingFiles,
     private val transcoder: MediaTranscoder,
 ) {
+    /** Unknown or mixed attachments are preserved as files. Query remote providers off the UI thread. */
+    suspend fun allVisual(items: List<Uri>) = withContext(Dispatchers.IO) {
+        items.all { uri ->
+            val type = runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
+            type.startsWith("image/") || type.startsWith("video/")
+        }
+    }
+
     /**
      * A photo or video picked from the gallery, with an optional caption; null for other
      * types. Large photos and videos are made smaller first, to [quality]; a photo is
@@ -68,7 +76,7 @@ class OutgoingMedia @Inject constructor(
      */
     suspend fun fromGallery(uri: Uri, caption: TdApi.FormattedText, quality: SendQuality = SendQuality.HD, film: FilmLook.Stock? = null): TdApi.InputMessageContent? {
         val target = quality.target
-        val type = context.contentResolver.getType(uri).orEmpty()
+        val type = withContext(Dispatchers.IO) { context.contentResolver.getType(uri).orEmpty() }
         val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(type)
         return when {
             // A GIF goes as an animation, which plays; as a photo it would be its first frame.

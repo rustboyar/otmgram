@@ -81,4 +81,5 @@ private fun readTgs(file: File): String? = try {
 /** Telegram allows 64 KB packed; real ones unpack to a few hundred KB. */
 private const val TGS_MAX_BYTES = 2 * 1024 * 1024
 
+@Suppress("ComposeCompositionLocalUsage")
 internal val LocalStickers = staticCompositionLocalOf<StickerRepository?> { null }

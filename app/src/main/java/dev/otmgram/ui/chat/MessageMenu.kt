@@ -85,11 +85,11 @@ fun MessageMenuOverlay(
     onSave: () -> Unit,
     onSelect: () -> Unit,
     onPin: () -> Unit,
-    bookmarked: Boolean = false,
-    onBookmark: (() -> Unit)? = null,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    bookmarked: Boolean = false,
+    onBookmark: (() -> Unit)? = null,
 ) {
     val message = menu.message
     FullScreenDialog(onDismiss) {

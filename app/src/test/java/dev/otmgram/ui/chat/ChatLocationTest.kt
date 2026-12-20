@@ -26,6 +26,8 @@ class ChatLocationTest {
     private var fresh = CompletableDeferred<Location?>()
     private var lastKnown: Location? = null
     private val sent = mutableListOf<Location>()
+    private var target: Long? = null
+    private val sentReplies = mutableListOf<Long?>()
     private val started = mutableListOf<Int>()
     private val notices = mutableListOf<String>()
     private val errors = mutableListOf<Exception>()
@@ -35,7 +37,11 @@ class ChatLocationTest {
         CHAT,
         current = { fresh.await() },
         lastKnown = { lastKnown },
-        send = { sent += it },
+        replyTarget = { target },
+        send = { point, replyId ->
+            sent += point
+            sentReplies += replyId
+        },
         liveShare = share,
         liveFailures = failures,
         startSharing = { started += it },
@@ -56,6 +62,18 @@ class ChatLocationTest {
         runCurrent()
         assertFalse(location.locating)
         assertSame(here, sent.single())
+    }
+
+    @Test
+    fun `the position replies to the message chosen before locating`() = runTest {
+        val location = location()
+        target = 42L
+        location.sendCurrent()
+        runCurrent()
+        target = 70L
+        fresh.complete(Location("gps"))
+        runCurrent()
+        assertEquals(listOf(42L), sentReplies)
     }
 
     @Test

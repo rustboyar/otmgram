@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -60,7 +61,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 sealed interface RootState {
@@ -87,7 +87,7 @@ fun AppRoot(openChatId: Long? = null, share: IncomingShare? = null, viewModel: R
 private fun MainNavHost(openChatId: Long?, share: IncomingShare?, viewModel: RootViewModel = hiltViewModel()) {
     val navController = rememberNavController()
     var sharing by rememberSaveable { mutableStateOf(share != null) }
-    var selectedForShare by rememberSaveable { mutableStateOf(0L) }
+    var selectedForShare by rememberSaveable { mutableLongStateOf(0L) }
     // Once: not again after a rotation, which keeps the activity's intent.
     var openedChat by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openChatId) {
@@ -123,31 +123,10 @@ private fun MainNavHost(openChatId: Long?, share: IncomingShare?, viewModel: Roo
             ChangeFolderScreen(onBack = navController::popBackStack)
         }
         screen<ChatRoute>(navController) { entry ->
-            val model: dev.otmgram.ui.chat.ChatViewModel = hiltViewModel()
-            LaunchedEffect(entry) {
-                if (share != null && sharing && selectedForShare == model.chatId) {
-                    sharing = false
-                    model.reviewShare(share)
-                }
-                kotlinx.coroutines.coroutineScope {
-                    launch {
-                        entry.savedStateHandle.getStateFlow("viewerAction", "").collect { command ->
-                            if (command.isNotEmpty()) {
-                                model.viewerAction(command.substringAfter('/').toLong(), command.substringBefore('/'))
-                                entry.savedStateHandle["viewerAction"] = ""
-                            }
-                        }
-                    }
-                    entry.savedStateHandle.getStateFlow("sentReply", 0L).collect { id ->
-                        if (id != 0L) {
-                            model.composer.sentReply(id)
-                            entry.savedStateHandle["sentReply"] = 0L
-                        }
-                    }
-                }
-            }
             ChatScreen(
-                viewModel = model,
+                resultsHandle = entry.savedStateHandle,
+                share = share.takeIf { sharing && selectedForShare == entry.toRoute<ChatRoute>().chatId },
+                onShareReviewed = { sharing = false },
                 onBack = navController::popBackStack,
                 onOpenMedia = { chatId, messageId -> navController.navigate(MediaRoute(chatId, messageId)) },
                 onRecordVideoNote = { chatId, reply -> navController.navigate(VideoNoteRoute(chatId, reply)) },

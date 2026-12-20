@@ -112,7 +112,7 @@ fun MediaViewerScreen(onBack: () -> Unit, onAction: (Long, String) -> Unit, modi
             when (val content = pages[index].content) {
                 is ViewerContent.Photo -> ZoomablePhoto(content)
                 // Only the page on screen plays.
-                is ViewerContent.Video -> if (index == pager.currentPage) FullVideo(content, viewModel) else VideoStill(content)
+                is ViewerContent.Video -> if (index == pager.currentPage) FullVideo(content, viewModel::videoSource) else VideoStill(content)
             }
         }
         val info = viewModel.info
@@ -203,8 +203,9 @@ private fun ZoomablePhoto(photo: ViewerContent.Photo) {
     )
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun FullVideo(video: ViewerContent.Video, model: MediaViewerViewModel) {
+private fun FullVideo(video: ViewerContent.Video, videoSource: (Int) -> androidx.media3.exoplayer.source.MediaSource) {
     var downloadFirst by remember(video.fileId) { mutableStateOf(false) }
     val file = if (downloadFirst) rememberFile(video.fileId, FileRepository.PRIORITY_VIEWER) else null
     val path = file?.path
@@ -227,7 +228,7 @@ private fun FullVideo(video: ViewerContent.Video, model: MediaViewerViewModel) {
             val renderers = DefaultRenderersFactory(context)
             if (softwareDecoders) renderers.setMediaCodecSelector(SoftwareFirstCodecSelector)
             ExoPlayer.Builder(context, renderers).build().apply {
-                setMediaSource(model.videoSource(video.fileId))
+                setMediaSource(videoSource(video.fileId))
                 prepare()
             }
         }

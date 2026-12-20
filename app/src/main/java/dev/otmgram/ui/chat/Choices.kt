@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -97,7 +98,7 @@ internal fun ChoicePanel(model: Choices, selecting: Boolean, submit: (Set<Int>) 
         if (!model.tasks) {
             model.explanation?.takeIf { it.isNotBlank() }?.let { Text(it, color = Otm.InkSoft, style = OtmType.Body) }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.poll_count, model.total), color = Otm.InkSoft, style = OtmType.Secondary, modifier = Modifier.weight(1f))
+                Text(pluralStringResource(R.plurals.poll_count, model.total, model.total), color = Otm.InkSoft, style = OtmType.Secondary, modifier = Modifier.weight(1f))
                 if (enabled) {
                     val retract = chosen.isNotEmpty() && (chosen == checked || checked.isEmpty())
                     TextButton(onClick = { submit(if (retract) emptySet() else checked) }, enabled = retract || checked.isNotEmpty()) {

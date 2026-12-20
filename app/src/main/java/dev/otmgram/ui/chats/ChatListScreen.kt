@@ -92,8 +92,8 @@ fun ChatListScreen(
     /** A message found: its chat, opened at it. */
     onOpenMessage: (chatId: Long, messageId: Long) -> Unit,
     onOpenSettings: () -> Unit,
-    sharing: Boolean = false,
     modifier: Modifier = Modifier,
+    sharing: Boolean = false,
     viewModel: ChatListViewModel = hiltViewModel(),
 ) {
     val folderName by viewModel.folderName.collectAsStateWithLifecycle()

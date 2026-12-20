@@ -43,6 +43,8 @@ class StickerRepository @Inject constructor(
 ) {
     private val custom = android.util.LruCache<Long, Sticker>(256)
 
+    fun clearCustomEmoji() = custom.evictAll()
+
     suspend fun customEmoji(id: Long): Sticker? {
         custom.get(id)?.let { return it }
         val sticker = td.send(TdApi.GetCustomEmojiStickers(longArrayOf(id))).stickers.firstOrNull()?.toSticker() ?: return null

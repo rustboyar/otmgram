@@ -133,6 +133,8 @@ private val typography = Typography().let { base ->
 /** Material components (text fields, snackbars, switches) mapped onto the palette. */
 private val morning = Palette(false)
 private val evening = Palette(true)
+
+@Suppress("ComposeCompositionLocalUsage")
 private val LocalPalette = staticCompositionLocalOf { morning }
 val Otm: Palette @Composable get() = LocalPalette.current
 

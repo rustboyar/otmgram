@@ -86,8 +86,10 @@
     <string name="poll_closed">Closed</string>
     <string name="poll_vote">Vote</string>
     <string name="poll_retract">Retract vote</string>
-    <string name="poll_count">%1$d votes</string>
+    <plurals name="poll_count">
+        <item quantity="one">%1$d vote</item>
+        <item quantity="other">%1$d votes</item>
+    </plurals>
     <string name="poll_public">Public vote</string>
     <string name="poll_anonymous">Anonymous</string>
-    <string name="task_submit">Update tasks</string>
 </resources>

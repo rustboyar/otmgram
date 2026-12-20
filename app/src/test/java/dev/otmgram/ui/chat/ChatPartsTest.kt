@@ -32,6 +32,23 @@ class ChatPartsTest {
     // Search
 
     @Test
+    fun `a sender and file filter works with no text and can be reselected`() = runTest {
+        val filter = SearchFilter(SearchKind.Files, 15L to "Test")
+        val searches = mutableListOf<SearchFilter>()
+        val search = ChatSearch(backgroundScope, { _, value -> searches += value; listOf(result(5)) }, {}, {})
+        search.open()
+        search.filterBy(filter)
+        advanceTimeBy(ChatSearch.DELAY_MS + 1)
+        search.filterBy(filter)
+        assertEquals(listOf(result(5)), search.results)
+        assertEquals(listOf(filter), searches)
+        search.close()
+        search.open()
+        assertEquals(SearchFilter(), search.filter)
+        assertNull(search.results)
+    }
+
+    @Test
     fun `search waits for typing to stop, then shows the newest match`() = runTest {
         val queries = mutableListOf<String>()
         val shown = mutableListOf<Long>()
@@ -236,6 +253,10 @@ class ChatPartsTest {
             },
             onError = {},
         )
+        queue.previewShare(listOf("a"), "shared", visual = false)
+        assertEquals("draft\nshared", queue.initialCaption("draft"))
+        queue.cancelFiles()
+        assertEquals("draft", queue.initialCaption("draft"))
         queue.pickMedia(listOf("a", "b", "c"))
         runCurrent()
         assertEquals(SizeEstimate(10, 3, 5), queue.sizes)

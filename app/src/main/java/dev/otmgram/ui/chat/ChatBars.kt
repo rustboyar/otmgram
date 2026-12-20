@@ -116,13 +116,13 @@ internal fun FindBar(query: String, onQueryChange: (String) -> Unit, onClose: ()
 
 /** "3 of 4" and arrows to step through matches, in the input bar's place. */
 @Composable
-internal fun FindStepper(results: List<SearchResult>?, index: Int, query: String, onStep: (Int) -> Unit) {
+internal fun FindStepper(results: List<SearchResult>?, index: Int, emptyQuery: Boolean, onStep: (Int) -> Unit) {
     BottomBar {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).testTag("matches")) {
                 Text(
                     when {
-                        query.isBlank() -> stringResource(R.string.search_type)
+                        emptyQuery -> stringResource(R.string.search_type)
                         results == null -> stringResource(R.string.search_searching)
                         results.isEmpty() -> stringResource(R.string.search_none)
                         // Counted from the oldest, as they read top to bottom.

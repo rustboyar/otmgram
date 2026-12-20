@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -293,39 +294,38 @@ private fun AuthStep(
     bottom: @Composable ColumnScope.() -> Unit = {},
     fields: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .paper()
-            .imePadding()
-            .verticalScroll(rememberScrollState()),
-    ) {
-        Hero(heroHeight.dp) {
-            if (wordmark) Wordmark(Modifier.padding(start = 24.dp, top = 40.dp))
-            if (onBack != null) {
-                IconBtn(OtmIcons.Back, stringResource(R.string.back), onBack, Modifier.padding(start = 8.dp, top = 6.dp), enabled = !progress.busy, tag = "back")
+    BoxWithConstraints(Modifier.fillMaxSize().paper().imePadding()) {
+        // Give the phone field and Next button room as the keyboard slides in.
+        // On very small screens or with large text the form remains scrollable.
+        val height = (maxHeight - 330.dp).coerceIn(180.dp, heroHeight.dp)
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Hero(height) {
+                if (wordmark) Wordmark(Modifier.padding(start = 24.dp, top = ((height - 220.dp) * 0.5f).coerceAtLeast(0.dp)))
+                if (onBack != null) {
+                    IconBtn(OtmIcons.Back, stringResource(R.string.back), onBack, Modifier.padding(start = 8.dp, top = 6.dp), enabled = !progress.busy, tag = "back")
+                }
             }
-        }
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(title, style = OtmType.Headline, color = Otm.Ink)
-            Text(description, style = OtmType.Body, color = Otm.InkSoft)
-            fields()
-            progress.error?.let {
-                Text(it, style = OtmType.Secondary, color = Otm.Error, modifier = Modifier.testTag("error"))
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(title, style = OtmType.Headline, color = Otm.Ink)
+                Text(description, style = OtmType.Body, color = Otm.InkSoft)
+                fields()
+                progress.error?.let {
+                    Text(it, style = OtmType.Secondary, color = Otm.Error, modifier = Modifier.testTag("error"))
+                }
+                Spacer(Modifier.height(20.dp))
+                footnote?.let {
+                    Text(it, style = OtmType.Secondary, color = Otm.InkSoft, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                }
+                if (showSubmit) {
+                    PrimaryButton(submitLabel, onSubmit, Modifier.testTag("submit"), enabled = canSubmit, busy = progress.busy)
+                } else if (progress.busy) {
+                    LoadingScreen(Modifier.height(52.dp))
+                }
+                bottom()
             }
-            Spacer(Modifier.height(20.dp))
-            footnote?.let {
-                Text(it, style = OtmType.Secondary, color = Otm.InkSoft, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            }
-            if (showSubmit) {
-                PrimaryButton(submitLabel, onSubmit, Modifier.testTag("submit"), enabled = canSubmit, busy = progress.busy)
-            } else if (progress.busy) {
-                LoadingScreen(Modifier.height(52.dp))
-            }
-            bottom()
         }
     }
 }

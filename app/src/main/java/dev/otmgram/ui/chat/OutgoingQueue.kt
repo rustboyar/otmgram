@@ -1,6 +1,7 @@
 package dev.otmgram.ui.chat
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.otmgram.core.media.FilmLook
@@ -43,15 +44,30 @@ class OutgoingQueue<T>(
     var preparing by mutableStateOf(false)
         private set
 
-    var preparingItem by mutableStateOf(0)
+    var preparingItem by mutableIntStateOf(0)
         private set
-    var itemCount by mutableStateOf(0)
+    var itemCount by mutableIntStateOf(0)
         private set
+
+    /** The share's caption belongs to its preview. Cancelling leaves the chat draft untouched. */
+    private var sharedText by mutableStateOf("")
+
+    fun previewShare(items: List<T>, text: String, visual: Boolean) {
+        sharedText = text
+        if (visual) pickMedia(items) else pickFiles(items)
+    }
+
+    fun initialCaption(draft: String): String = listOf(draft, sharedText).filter(String::isNotBlank).joinToString("\n")
 
     fun pickMedia(items: List<T>) {
         media = items
         sizes = null
-        if (items.isNotEmpty()) scope.launch { guarded { sizes = estimate(items) } }
+        if (items.isNotEmpty()) scope.launch {
+            guarded {
+                val result = estimate(items)
+                if (media == items) sizes = result
+            }
+        }
     }
 
     fun pickFiles(items: List<T>) {
@@ -60,6 +76,7 @@ class OutgoingQueue<T>(
 
     fun sendMedia(caption: AttachmentCaption, quality: SendQuality, film: FilmLook.Stock? = null) {
         val items = media
+        sharedText = ""
         media = emptyList()
         preparingItem = 1
         itemCount = items.size
@@ -75,6 +92,7 @@ class OutgoingQueue<T>(
 
     fun sendFiles(caption: AttachmentCaption) {
         val items = files
+        sharedText = ""
         files = emptyList()
         sendScope.launch { sendItems(items, caption, prepareFile) }
     }
@@ -92,10 +110,12 @@ class OutgoingQueue<T>(
     }
 
     fun cancelMedia() {
+        sharedText = ""
         media = emptyList()
     }
 
     fun cancelFiles() {
+        sharedText = ""
         files = emptyList()
     }
 

@@ -132,9 +132,10 @@ class ChatViewModel @Inject constructor(
     fun reviewShare(share: dev.otmgram.ui.IncomingShare) {
         viewModelScope.launch {
             draftLoaded.await()
-            if (share.text.isNotBlank()) type(listOf(composer.text, share.text).filter(String::isNotBlank).joinToString("\n"))
-            if (share.items.isNotEmpty()) {
-                if (share.visual) outgoing.pickMedia(share.items) else outgoing.pickFiles(share.items)
+            if (share.items.isEmpty()) {
+                type(listOf(composer.text, share.text).filter(String::isNotBlank).joinToString("\n"))
+            } else {
+                outgoing.previewShare(share.items, share.text, outgoingMedia.allVisual(share.items))
             }
         }
     }
@@ -318,6 +319,7 @@ class ChatViewModel @Inject constructor(
                     },
                 )
                 composer.restore(chat.draftMessage) { id -> messages.value.find { it.id == id } }
+                draftLoaded.complete(Unit)
                 if (chat.unreadCount > 0) unreadMark = UnreadMark(chat.lastReadInboxMessageId, chat.unreadCount)
                 // A message to open at (found in a search): around it, marked for a moment.
                 val target = route.messageId.takeIf { it != 0L }?.takeIf { id ->
@@ -576,7 +578,11 @@ class ChatViewModel @Inject constructor(
         chatId,
         current = locationSource::current,
         lastKnown = locationSource::lastKnown,
-        send = { point -> composer.sendWithReply { session.sendLocation(point.latitude, point.longitude, point.accuracy.toDouble(), it) } },
+        replyTarget = { composer.replyId },
+        send = { point, replyId ->
+            session.sendLocation(point.latitude, point.longitude, point.accuracy.toDouble(), replyId)
+            replyId?.let(composer::sentReply)
+        },
         liveShare = liveLocation.share,
         liveFailures = liveLocation.failures,
         startSharing = { period -> composer.sendWithReply { liveLocation.start(chatId, header.value?.title.orEmpty(), period, it) } },

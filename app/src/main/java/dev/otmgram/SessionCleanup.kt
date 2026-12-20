@@ -28,6 +28,7 @@ import javax.inject.Singleton
 class SessionCleanup @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settings: dev.otmgram.data.AppSettings,
+    private val stickers: dev.otmgram.data.StickerRepository,
     private val td: TelegramClient,
     private val outgoing: OutgoingFiles,
     private val notifications: NotificationState,
@@ -53,6 +54,7 @@ class SessionCleanup @Inject constructor(
                 File(folder, AppLog.TDLIB_FILE + ".old").delete()
             }
         }
+        stickers.clearCustomEmoji()
         notifications.clear()
         settings.clearBookmarks()
         dev.otmgram.ui.chats.ConversationWidget.refresh(context, null)

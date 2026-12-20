@@ -57,9 +57,13 @@ enum class SearchKind(val label: Int) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SearchControls(model: ChatViewModel, group: Boolean) {
+internal fun SearchControls(
+    search: ChatSearch,
+    group: Boolean,
+    jumpToDay: (LocalDate) -> Unit,
+    findSenders: suspend (String) -> List<Pair<Long, String>>,
+) {
     val context = LocalContext.current
-    val search = model.search
     val filter = search.filter
     var types by remember { mutableStateOf(false) }
     var senders by remember { mutableStateOf(false) }
@@ -82,7 +86,7 @@ internal fun SearchControls(model: ChatViewModel, group: Boolean) {
         }
         TextButton(onClick = {
             val today = LocalDate.now()
-            DatePickerDialog(context, { _, y, m, d -> model.jumpToDay(LocalDate.of(y, m + 1, d)) }, today.year, today.monthValue - 1, today.dayOfMonth).apply {
+            DatePickerDialog(context, { _, y, m, d -> jumpToDay(LocalDate.of(y, m + 1, d)) }, today.year, today.monthValue - 1, today.dayOfMonth).apply {
                 datePicker.maxDate = System.currentTimeMillis()
                 show()
             }
@@ -96,7 +100,7 @@ internal fun SearchControls(model: ChatViewModel, group: Boolean) {
             delay(220)
             failed = false
             try {
-                members = model.findSenders(name)
+                members = findSenders(name)
             } catch (_: TdException) {
                 failed = true
             }

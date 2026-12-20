@@ -173,18 +173,15 @@ fun Hero(height: Dp, modifier: Modifier = Modifier, content: @Composable BoxScop
 fun Wordmark(modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("otmgram", style = OtmType.FolderName.copy(fontSize = 38.sp), color = Otm.Ink)
-        Text(stringResource(R.string.tagline), style = OtmType.Body, color = Otm.InkSoft)
+        Text(stringResource(R.string.tagline), style = OtmType.Body, color = Otm.InkBody)
     }
 }
 
-/**
- * For full-screen dialogs that draw their own backdrop: no extra dimming from the window,
- * and dark status bar icons like the screens behind.
- */
+/** Dialogs draw their own backdrop and choose system icons to suit it. */
 @Composable
-private fun PlainDialogWindow() {
+private fun PlainDialogWindow(dark: Boolean) {
     val view = LocalView.current
-    val light = !Otm.evening
+    val light = !dark
     DisposableEffect(view, light) {
         val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
         window?.setDimAmount(0f)
@@ -196,10 +193,7 @@ private fun PlainDialogWindow() {
     }
 }
 
-/**
- * Light status bar icons while a dark screen (photo viewer, circle camera) is shown; dark
- * ones again when it leaves.
- */
+/** Use light icons on dark media screens and restore the current theme on exit. */
 @Composable
 fun DarkSystemBars() {
     val view = LocalView.current
@@ -216,11 +210,11 @@ fun DarkSystemBars() {
     }
 }
 
-/** A dialog over the whole screen, for the app's own overlays: no dim, light system bars. */
+/** A dialog over the whole screen for the app's own overlays. */
 @Composable
-fun FullScreenDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+fun FullScreenDialog(onDismiss: () -> Unit, dark: Boolean = Otm.evening, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        PlainDialogWindow()
+        PlainDialogWindow(dark)
         content()
     }
 }
