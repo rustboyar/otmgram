@@ -423,7 +423,31 @@ class ChatSession internal constructor(
         if (foreground) markViewed(entered)
     }
 
+    private val loadingRich = mutableSetOf<TdApi.MessageRichMessage>()
+
+    /** Fetch long rich messages only when seen. Keep the excerpt on failure and retry on re-entry. */
+    private fun loadFullRichMessage(id: Long) {
+        val partial = messages[id]?.content as? TdApi.MessageRichMessage ?: return
+        if (partial.message.isFull || !loadingRich.add(partial)) return
+        scope.launchLogged(TAG) {
+            try {
+                val full = td.send(TdApi.GetFullRichMessage(chatId, id))
+                // An edit, deletion or a jump may have replaced this content while loading.
+                val message = messages[id] ?: return@launchLogged
+                if (message.content === partial && full.isFull) {
+                    message.content = TdApi.MessageRichMessage(full)
+                    publish()
+                }
+            } catch (_: TdException) {
+                // Still readable offline.
+            } finally {
+                loadingRich.remove(partial)
+            }
+        }
+    }
+
     private fun markViewed(ids: Set<Long>) {
+        ids.forEach(::loadFullRichMessage)
         if (ids.isNotEmpty()) td.sendIgnoringResult(TdApi.ViewMessages(chatId, ids.toLongArray(), TdApi.MessageSourceChatHistory(), false))
     }
 
@@ -479,6 +503,7 @@ class ChatSession internal constructor(
             }
             is TdApi.UpdateMessageContent -> {
                 messages[update.messageId]?.content = update.newContent
+                if (foreground && update.messageId in visibleIds) loadFullRichMessage(update.messageId)
             }
             is TdApi.UpdateMessageEdited -> {
                 messages[update.messageId]?.editDate = update.editDate

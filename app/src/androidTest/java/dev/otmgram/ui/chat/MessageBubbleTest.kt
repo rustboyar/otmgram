@@ -16,8 +16,12 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.otmgram.core.AndroidStrings
+import dev.otmgram.data.ChatHistory
 import dev.otmgram.data.StickerKind
 import dev.otmgram.ui.theme.OtmgramTheme
+import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -54,6 +58,19 @@ class MessageBubbleTest {
                 onRetry = onRetry, onDiscard = onDiscard,
             )
         }
+    }
+
+    @Test
+    fun incomingRichParagraphShowsItsText() {
+        val strings = AndroidStrings(InstrumentationRegistry.getInstrumentation().targetContext)
+        val message = TdApi.Message().apply {
+            id = 1
+            senderId = TdApi.MessageSenderUser(2)
+            content = TdApi.MessageRichMessage(TdApi.RichMessage(arrayOf(TdApi.PageBlockParagraph(TdApi.RichTextPlain("See you soon"))), false, true))
+        }
+        show(ChatHistory(listOf(message)).toItems(true, strings).single())
+        compose.onNodeWithText("See you soon").assertIsDisplayed()
+        compose.onNodeWithText("Message").assertDoesNotExist()
     }
 
     @Test

@@ -4,7 +4,9 @@ import dev.otmgram.R
 import dev.otmgram.core.Strings
 import dev.otmgram.data.ChatHistory
 import dev.otmgram.data.eventNote
+import dev.otmgram.data.formatted
 import dev.otmgram.data.isService
+import dev.otmgram.data.richPreview
 import dev.otmgram.data.summary
 import dev.otmgram.data.toSticker
 import dev.otmgram.ui.format.localDay
@@ -15,7 +17,7 @@ import java.util.IdentityHashMap
 /** Text messages, and media that can carry a caption. */
 internal val MessageItem.hasEditableText: Boolean
     get() = when (media) {
-        null -> !isMediaPlaceholder && !isService
+        null -> !isMediaPlaceholder && !isService && richPreview == null
         is MessageMedia.Photo, is MessageMedia.Video, is MessageMedia.Animation, is MessageMedia.VoiceNote -> true
         else -> false
     }
@@ -28,6 +30,7 @@ internal val MessageItem.hasEditableText: Boolean
 internal class ContentParts(
     val media: MessageMedia?,
     val text: String?,
+    val richPreview: String?,
     val spans: List<TextSpan>,
     val link: LinkCard?,
     val animatedEmoji: MessageMedia.Sticker?,
@@ -61,16 +64,19 @@ internal fun ChatHistory.toItems(isGroup: Boolean, strings: Strings, cache: Item
     return messages.mapIndexed { index, message ->
         val parts = cache.get(message.content) {
             val media = message.toMedia()
+            val rich = (message.content as? TdApi.MessageRichMessage)?.message?.formatted(strings)
+            val formatted = rich ?: if (media != null || message.content is TdApi.MessageText) message.content.formattedText() else null
             ContentParts(
                 media = media,
                 animatedEmoji = (message.content as? TdApi.MessageAnimatedEmoji)?.animatedEmoji?.sticker?.toSticker()?.toMedia(),
                 text = when {
                     message.isService -> null // Names who did it: not by content alone.
+                    rich != null -> rich.text
                     media != null -> message.content.caption()
                     else -> message.summary(strings)
                 },
-                // Only where the text is the message's own; a summary has no formatting.
-                spans = if (media != null || message.content is TdApi.MessageText) message.content.formattedText()?.spans().orEmpty() else emptyList(),
+                richPreview = rich?.richPreview(),
+                spans = formatted?.spans().orEmpty(),
                 link = if (media == null) (message.content as? TdApi.MessageText)?.linkCard() else null,
             )
         }
@@ -106,7 +112,8 @@ internal fun ChatHistory.toItems(isGroup: Boolean, strings: Strings, cache: Item
             text = parts.text ?: message.eventNote(strings) { senderNames[it] },
             media = media,
             animatedEmoji = parts.animatedEmoji,
-            isMediaPlaceholder = media == null && message.content !is TdApi.MessageText && message.content !is TdApi.MessageAnimatedEmoji && !message.isService,
+            richPreview = parts.richPreview,
+            isMediaPlaceholder = media == null && parts.richPreview == null && message.content !is TdApi.MessageText && message.content !is TdApi.MessageAnimatedEmoji && !message.isService,
             spans = parts.spans,
             link = parts.link,
             albumId = message.mediaAlbumId,

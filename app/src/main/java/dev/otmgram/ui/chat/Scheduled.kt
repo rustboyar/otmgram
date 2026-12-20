@@ -215,7 +215,7 @@ internal fun ScheduledSheet(
                 Column(Modifier.fillMaxWidth().testTag("scheduled-${message.id}"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(sendsAt(item.sendAt, strings), style = OtmType.Secondary, color = Otm.Slate)
                     Text(
-                        message.text.ifEmpty { message.media?.label().orEmpty() },
+                        message.previewText.ifEmpty { message.media?.label().orEmpty() },
                         style = OtmType.Body,
                         color = Otm.Ink,
                         maxLines = 3,

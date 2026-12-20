@@ -650,7 +650,7 @@ class ChatViewModel @Inject constructor(
         this.menu = null
         deleting = DeleteRequest(
             messageIds = menu.messageIds,
-            quote = menu.message.text.takeIf { it.isNotEmpty() && !menu.message.isMediaPlaceholder },
+            quote = menu.message.previewText.takeIf { it.isNotEmpty() && !menu.message.isMediaPlaceholder },
             canDeleteForSelf = menu.canDeleteForSelf,
             canDeleteForEveryone = menu.canDeleteForEveryone,
         )

@@ -204,7 +204,7 @@ internal fun InputBar(
                 is Composer.Reply -> Triple(
                     OtmIcons.Reply,
                     stringResource(R.string.reply_to, mode.message.sender?.name?.takeIf { it.isNotEmpty() } ?: if (mode.message.isOutgoing) stringResource(R.string.reply_to_yourself) else chatTitle),
-                    mode.message.text.ifEmpty { mode.message.media?.label().orEmpty() },
+                    mode.message.previewText.ifEmpty { mode.message.media?.label().orEmpty() },
                 )
                 is Composer.Edit -> Triple(OtmIcons.Edit, stringResource(R.string.edit_message), mode.message.text)
             }

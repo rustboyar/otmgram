@@ -156,7 +156,7 @@ fun MessageMenuOverlay(
                 ) {
                     message.senderName?.let { Text(it, style = OtmType.Secondary.copy(fontWeight = FontWeight.SemiBold), color = Otm.Slate) }
                     Text(
-                        message.text.takeIf { it.isNotEmpty() } ?: message.media?.label() ?: "",
+                        message.previewText.takeIf { it.isNotEmpty() } ?: message.media?.label() ?: "",
                         style = OtmType.Body,
                         color = Otm.Ink,
                         maxLines = if (compact) 1 else 6,

@@ -73,7 +73,11 @@ data class MessageItem(
     val showAvatar: Boolean = false,
     /** A single emoji is still text for copying, editing and replies. */
     val animatedEmoji: MessageMedia.Sticker? = null,
-)
+    /** Rich messages can be copied, but the plain-text editor would lose their block structure. */
+    val richPreview: String? = null,
+) {
+    val previewText: String get() = richPreview ?: text
+}
 
 /** The sender of a group message: a person, or a chat posting as itself. */
 @Immutable

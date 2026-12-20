@@ -21,6 +21,7 @@
     <string name="summary_group_photo">Group photo changed</string>
     <string name="summary_pinned">Pinned a message</string>
     <string name="summary_joined_telegram">Joined Telegram</string>
+    <string name="summary_rich_message">Rich message</string>
     <string name="summary_message">Message</string>
 
     <!-- Events in a chat, with who: "Anna added Lea and Tom" -->

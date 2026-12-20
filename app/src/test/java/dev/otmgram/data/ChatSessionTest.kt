@@ -57,6 +57,31 @@ class ChatSessionTest {
     private val ChatSession.ids get() = history.value.messages.map { it.id }
 
     @Test
+    fun `rich excerpts load on sight and a failed fetch keeps the excerpt until a retry`() = runTest {
+        fun rich(body: String, full: Boolean) = TdApi.RichMessage(arrayOf(TdApi.PageBlockParagraph(TdApi.RichTextPlain(body))), false, full)
+        history = listOf(message(30, TdApi.MessageRichMessage(rich("Start", false))), message(20, TdApi.MessageRichMessage(rich("Done", true))))
+        val session = open()
+        val cache = ItemCache()
+        fun firstText() = session.history.value.toItems(false, TestStrings, cache).first().text
+        assertEquals("Start…", firstText())
+        assertTrue(td.sent<TdApi.GetFullRichMessage>().isEmpty())
+        td.on<TdApi.GetFullRichMessage> { error() }
+        session.setVisibleMessages(setOf(30, 20))
+        runCurrent()
+        assertEquals(30L, td.sent<TdApi.GetFullRichMessage>().single().messageId)
+        assertEquals("Start…", firstText())
+        td.on<TdApi.GetFullRichMessage> { rich("Start and finish", true) }
+        session.setVisibleMessages(emptySet())
+        session.setVisibleMessages(setOf(30))
+        runCurrent()
+        assertEquals("Start and finish", firstText())
+        session.setVisibleMessages(emptySet())
+        session.setVisibleMessages(setOf(30))
+        runCurrent()
+        assertEquals(2, td.sent<TdApi.GetFullRichMessage>().size)
+    }
+
+    @Test
     fun `opening loads the history and the read mark`() = runTest {
         val session = open()
         assertEquals(listOf(30L, 20L, 10L), session.ids)
