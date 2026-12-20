@@ -5,6 +5,8 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+## 0.9.1 - 2026-12-20
+
 ### Fixed
 - Fixed a crash introduced in 0.9.0 when opening a chat from the chat list or the media viewer.
 
