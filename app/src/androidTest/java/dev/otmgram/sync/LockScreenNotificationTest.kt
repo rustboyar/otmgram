@@ -6,6 +6,8 @@ import androidx.core.app.NotificationCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.otmgram.core.AndroidStrings
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -46,6 +48,26 @@ class LockScreenNotificationTest {
     private fun Notification.allText() =
         listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_SUMMARY_TEXT).joinToString(" ") { extras.getCharSequence(it)?.toString().orEmpty() } +
             extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString(" ").orEmpty()
+
+    @Test
+    fun incomingAlertIsOnlyPostedWhileCallScreenIsHidden() {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("virtualDevices") == "yes")
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val app = MainScope()
+        val notifier = CallNotifier(context, AndroidStrings(context), app)
+        val call = CallUi(1L, "Test peer", true, CallPhase.Incoming, id = 1001)
+        fun posted() = manager.activeNotifications.any { it.id == call.id && it.tag == "CallNotifier" }
+        try {
+            for (visible in listOf(false, true, false)) {
+                InstrumentationRegistry.getInstrumentation().runOnMainSync { notifier.ring(call, visible) }
+                waitFor { posted() != visible }
+                assertEquals(!visible, posted())
+            }
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { notifier.cancel(call.id) }
+            app.cancel()
+        }
+    }
 
     @Test
     fun byDefaultNoMessageTextAtAll() {

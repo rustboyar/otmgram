@@ -144,8 +144,9 @@ class TdClient @Inject constructor(
     private val connectionUsers = AtomicInteger()
 
     override suspend fun <T> whileConnected(block: suspend () -> T): T {
-        // The first to need them reopens them; one kept open (Instant notifications) is alive.
-        if (connectionUsers.incrementAndGet() == 1) reconnect()
+        // A foreground request (in particular, answering a call) is already using a live
+        // connection. Resetting it here can interrupt signaling on a slow mobile network.
+        if (connectionUsers.incrementAndGet() == 1 && (disconnected || !foreground)) reconnect()
         try {
             return block()
         } finally {

@@ -26,7 +26,7 @@ Telegram.
 - Video streaming with seeking, photo edits, voice previews and a share target in Android
 - Day, Evening and System in Settings → Appearance
 - Search by sender or attachment type, jump to a date, bookmark a message on this device or put a conversation on the home screen
-- Experimental one-to-one voice and video calls for people in the selected folder. Use Instant notifications for background ringing. Open the alert to answer, or decline from the notification. Testing so far covers local peers on an emulator. Calling another Telegram client still needs verification on real devices.
+- Experimental one-to-one voice and video calls for people in the selected folder. Video calls show a private camera preview before you dial. Use Instant notifications for background ringing. Open the alert to answer, or decline from the notification. Carrier connectivity and audio/video timing still need testing on physical phones.
 
 The app stays within one folder and excludes channels, stories, secret chats, multiple
 accounts, contact management and starting new chats. Changes are listed in [CHANGELOG.md](CHANGELOG.md).

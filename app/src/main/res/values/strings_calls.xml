@@ -26,4 +26,10 @@
     <string name="call_return">Return to call</string>
     <string name="call_minimize">Minimize call</string>
     <string name="call_stop_camera">Turn camera off</string>
+    <string name="call_exchanging">Exchanging keys…</string>
+    <string name="call_media">Connecting media…</string>
+    <string name="call_front">Front camera</string>
+    <string name="call_rear">Rear camera</string>
+    <string name="call_preview_only">Only you can see this preview</string>
+    <string name="call_camera_unavailable">Camera unavailable</string>
 </resources>

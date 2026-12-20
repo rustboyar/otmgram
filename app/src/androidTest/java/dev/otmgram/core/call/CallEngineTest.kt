@@ -3,11 +3,13 @@ package dev.otmgram.core.call
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.otmgram.OtmgramApp
+import dev.otmgram.R
 import dev.otmgram.sync.CallPhase
 import dev.otmgram.ui.CallOverlay
 import dev.otmgram.ui.theme.OtmgramTheme
@@ -44,10 +46,30 @@ class CallEngineTest {
         compose.setContent { OtmgramTheme(true) { CallOverlay(calls) } }
         compose.runOnIdle { calls.offer(1L, "Test peer", true) }
         try {
-            compose.onNodeWithText(ctx.getString(dev.otmgram.R.string.call_confirm)).assertExists()
+            compose.onNodeWithText(ctx.getString(R.string.call_confirm)).assertExists()
             val old = checkNotNull(calls.state.value)
             assertEquals(CallPhase.Confirm, old.phase)
-            compose.onNodeWithText(ctx.getString(dev.otmgram.R.string.close)).performClick()
+            compose.waitUntil(10_000) { calls.state.value?.cameraReady == true }
+            compose.onNodeWithText(ctx.getString(R.string.call_preview_only)).assertExists()
+            if (calls.state.value?.canSwitch == true) {
+                compose.onNodeWithText(ctx.getString(R.string.call_front)).assertExists()
+                compose.onNodeWithContentDescription(ctx.getString(R.string.call_flip)).performClick()
+                compose.waitUntil(10_000) { calls.state.value?.front == false }
+                compose.onNodeWithText(ctx.getString(R.string.call_rear)).assertExists()
+                assertTrue(!calls.previewFront)
+            }
+            val front = calls.state.value?.front
+            compose.runOnIdle {
+                calls.hostStopped()
+                assertEquals(false, calls.state.value?.cameraReady)
+                calls.hostStarted()
+            }
+            compose.waitUntil(10_000) { calls.state.value?.cameraReady == true }
+            assertEquals(front, calls.state.value?.front)
+            assertEquals(CallPhase.Confirm, calls.state.value?.phase)
+            assertEquals(0, calls.state.value?.id)
+            compose.onNodeWithText(ctx.getString(R.string.call_preview_only)).assertExists()
+            compose.onNodeWithText(ctx.getString(R.string.close)).performClick()
             compose.runOnIdle {
                 assertNull(calls.state.value)
                 calls.offer(1L, "Test peer", true)
@@ -60,7 +82,43 @@ class CallEngineTest {
     }
 
     @Test
-    fun twoLocalPeersExchangeSignalingAudioAndVideo() {
+    fun privatePreviewSwitchesWithoutSignaling() {
+        assumeVirtualDevices()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val events = CountDownLatch(1)
+        val frames = LinkedBlockingQueue<Lens>()
+        val peer = CallEngine(context, { _, _ -> events.countDown() }, { _, _ -> events.countDown() })
+        try {
+            peer.local = VideoSink { peer.lens?.let(frames::offer) }
+            peer.preview(true)
+            val lens = checkNotNull(frames.poll(10, TimeUnit.SECONDS))
+            if (lens.canSwitch) {
+                assertTrue(lens.front)
+                for (front in listOf(false, true)) {
+                    peer.preview(front)
+                    compose.waitUntil(10_000) { frames.poll()?.front == front }
+                }
+            }
+            assertEquals(1L, events.count)
+        } finally {
+            peer.stop(0)
+        }
+        assertNull(peer.lens)
+    }
+
+    @Test
+    fun twoLocalPeersExchangeSignalingAudioAndVideo() = exchange()
+
+    @Test
+    fun twoPeersWithDirectConnectionsDisabled() {
+        assumeVirtualDevices()
+        val port = InstrumentationRegistry.getArguments().getString("localTurnPort")?.toIntOrNull()
+        assumeTrue(port != null)
+        // The emulator maps 10.0.2.2 to the host loopback. Never use an external TURN service.
+        exchange(TdApi.CallServer(1L, "10.0.2.2", "", checkNotNull(port), TdApi.CallServerTypeWebrtc("local", "emulated", true, false)))
+    }
+
+    private fun exchange(relay: TdApi.CallServer? = null) {
         assumeVirtualDevices()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val connected = ConcurrentHashMap.newKeySet<Int>()
@@ -68,10 +126,21 @@ class CallEngineTest {
         val frame = CountDownLatch(1)
         val local = CountDownLatch(1)
         val audio = CountDownLatch(1)
+        val flippedAudio = CountDownLatch(1)
+        val flippedVideo = CountDownLatch(3)
+        val flipped = java.util.concurrent.atomic.AtomicBoolean()
         val peers = (1..2).associateWith {
-            CallEngine(context, { id, data -> signals.add(id to data) }, { id, state ->
-                if (state == ConnectionState.CONNECTED) connected.add(id)
-            }, audioReceived = if (it == 2) ({ audio.countDown() }) else null)
+            CallEngine(
+                context, { id, data -> signals.add(id to data) }, { id, state ->
+                    if (state == ConnectionState.CONNECTED) connected.add(id)
+                },
+                audioReceived = if (it == 2) (
+                    {
+                        audio.countDown()
+                        if (flipped.get()) flippedAudio.countDown()
+                    }
+                    ) else null,
+            )
         }
         val egl = EglBase.create()
         val renderer = compose.runOnIdle {
@@ -92,13 +161,19 @@ class CallEngineTest {
             for ((id, peer) in peers) {
                 val state = TdApi.CallStateReady().apply {
                     encryptionKey = key
-                    servers = emptyArray()
-                    allowP2p = true
+                    servers = listOfNotNull(relay).toTypedArray()
+                    allowP2p = relay == null
                     protocol = peer.protocol()
                 }
                 val call = TdApi.Call().apply { this.id = id; isOutgoing = id == 1 }
-                if (id == 2) peer.remote = renderer
-                if (id == 1) peer.local = VideoSink { local.countDown() }
+                if (id == 2) peer.remote = VideoSink {
+                    renderer.onFrame(it)
+                    if (flipped.get()) flippedVideo.countDown()
+                }
+                if (id == 1) peer.local = VideoSink {
+                    local.countDown()
+                    if (peer.lens?.front == false) flipped.set(true)
+                }
                 peer.connect(call, state, id == 1)
             }
             val until = android.os.SystemClock.elapsedRealtime() + 18000
@@ -108,11 +183,29 @@ class CallEngineTest {
             }
             assertTrue("No remote audio samples arrived", audio.count == 0L)
             assertTrue("Peers connected ${connected.size}, local frames ${local.count == 0L}, remote frames ${frame.count == 0L}", connected.size == 2 && frame.count == 0L && local.count == 0L)
+            val sender = peers.getValue(1)
+            if (sender.lens?.canSwitch == true) {
+                sender.preview(false)
+                assertTrue("No video after switching", flippedVideo.await(10, TimeUnit.SECONDS))
+                assertTrue("No audio after switching", flippedAudio.await(5, TimeUnit.SECONDS))
+            }
         } finally {
             peers.forEach { (id, peer) -> peer.stop(id) }
             compose.runOnIdle { renderer.release() }
             egl.release()
         }
+    }
+
+    @Test
+    fun mobileRoutingPreservesTelegramOptions() {
+        val option = "network_use_default_route"
+        val explicit = """{"network_use_default_route":false,"network_enable_shared_socket":true}"""
+        assertEquals(explicit, mediaParameters(explicit, true))
+        assertEquals("", mediaParameters("", false))
+        val selected = org.json.JSONObject(mediaParameters("""{"network_enable_shared_socket":true}""", true))
+        assertTrue(selected.getBoolean(option))
+        assertTrue(selected.getBoolean("network_enable_shared_socket"))
+        assertTrue(org.json.JSONObject(mediaParameters("", true)).getBoolean(option))
     }
 
     @Test

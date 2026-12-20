@@ -59,11 +59,23 @@ scripts/ui-tests.sh          # UI tests on a device; keeps the app's data (unlik
 
 Use a disposable emulator with emulated cameras, virtual microphone input and no signed-in Telegram account.
 Set `ANDROID_SERIAL` to that emulator. The following command grants microphone and camera permissions
-on the selected emulator. It runs the confirmation screen and a pair of local WebRTC endpoints,
-including audio delivery and video rendering. It never dials a contact.
+on the selected emulator. It tests a private preview, lens switching and a pair of local WebRTC
+endpoints, including audio delivery and video rendering after a camera switch. It never dials a contact.
 
 ```sh
 OTMGRAM_VIRTUAL_DEVICES=yes scripts/ui-tests.sh core.call.CallEngineTest
+```
+
+For the optional relay test, run a TURN server on the host loopback with the disposable
+credentials `local` / `emulated`. The two peers have direct connections disabled. After installing
+the test APKs with the command above, supply the UDP port to the test runner. Android 17 requires
+[local network access](https://developer.android.com/privacy-and-security/local-network-permission)
+for the emulator to reach the host. Use an earlier emulator or grant
+`ACCESS_LOCAL_NETWORK` in a temporary debug build. Production builds omit this permission.
+
+```sh
+adb shell am instrument -w -e class dev.otmgram.core.call.CallEngineTest#twoPeersWithDirectConnectionsDisabled \
+  -e virtualDevices yes -e localTurnPort 13478 dev.otmgram.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 Check a call between two consenting users on physical devices before shipping. Cover calls to and

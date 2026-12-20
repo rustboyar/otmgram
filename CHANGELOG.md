@@ -5,7 +5,14 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+### Added
+- Preview your camera privately before starting a video call. The screen identifies the active camera and lets you switch lenses before dialing.
+
 ### Fixed
+- Incoming calls ring on the call screen while Otmgram is visible. The incoming notification returns if you leave the app.
+- Kept the microphone running during camera switches and synchronized preview mirroring with the first frame from each lens.
+- Adjusted video frame timing and limited audio buffering to reduce lag.
+- Improved call setup on mobile data. The call screen now distinguishes key exchange from connecting audio and video.
 - Message and caption fields now ask the keyboard to capitalize the start of each sentence. Your keyboard settings still apply.
 
 ## 0.9.1 - 2026-12-20

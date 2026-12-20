@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.otmgram.R
 import dev.otmgram.sync.CallPhase
@@ -55,6 +56,7 @@ import kotlinx.coroutines.delay
 import org.webrtc.EglBase
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
+import org.webrtc.VideoSink
 
 @Suppress("ComposeCompositionLocalUsage")
 internal val LocalCalls = staticCompositionLocalOf<Calls?> { null }
@@ -81,24 +83,38 @@ internal fun CallButton(user: Long, name: String) {
 
 @Composable
 internal fun CallOverlay(calls: Calls) {
+    LifecycleStartEffect(calls) {
+        calls.hostStarted()
+        onStopOrDispose { calls.hostStopped() }
+    }
     val active by calls.state.collectAsStateWithLifecycle()
     val ui = active ?: return
     val context = LocalContext.current
-    var denied by remember(ui.id) { mutableStateOf(false) }
+    var denied by remember(ui.request) { mutableStateOf(false) }
     var permissionFor by remember { mutableStateOf<CallUi?>(null) }
     val permissions = if (ui.video) arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA) else arrayOf(Manifest.permission.RECORD_AUDIO)
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val requested = permissionFor
         permissionFor = null
-        if (requested === ui) {
+        if (requested?.request === ui.request && requested.phase == ui.phase) {
             denied = !permissions.all { result[it] == true }
             if (!denied) calls.begin(ui)
         }
     }
+    val previewPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) calls.showPreview(ui)
+    }
+    LaunchedEffect(ui.request) {
+        if (ui.phase == CallPhase.Confirm && ui.video &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+        ) previewPermission.launch(Manifest.permission.CAMERA)
+    }
     val incoming = ui.phase == CallPhase.Incoming
     val offered = incoming || ui.phase == CallPhase.Confirm
     val ended = ui.phase == CallPhase.Ended
-    val activeVideo = ui.phase == CallPhase.Connected && ui.video
+    val showRemote = ui.video && ui.since > 0 && !ended
+    val showLocal = ui.video && ui.cameraReady && !incoming && !ended
+    val activeVideo = showRemote || showLocal
     val close = { calls.end(dismiss = true) }
     if (ui.minimized) {
         if (!ended) Box(Modifier.fillMaxWidth().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
@@ -114,11 +130,10 @@ internal fun CallOverlay(calls: Calls) {
     }
     FullScreenDialog({ if (offered || ended) close() else calls.minimize(true) }, dark = true) {
         Box(Modifier.fillMaxSize().background(Otm.Night).safeDrawingPadding()) {
-            if (activeVideo) {
-                VideoSurface(calls, false, false, Modifier.fillMaxSize())
-                if (ui.camera) {
-                    VideoSurface(calls, true, ui.front, Modifier.align(Alignment.TopEnd).padding(top = 110.dp, end = 12.dp).size(100.dp, 138.dp))
-                }
+            if (showRemote) VideoSurface(calls, false, Modifier.fillMaxSize())
+            if (showLocal) {
+                val size = if (showRemote) Modifier.align(Alignment.TopEnd).padding(top = 128.dp, end = 12.dp).size(100.dp, 138.dp) else Modifier.fillMaxSize()
+                VideoSurface(calls, true, size)
             }
             Column(
                 Modifier.fillMaxWidth().align(if (activeVideo) Alignment.TopCenter else Alignment.Center)
@@ -148,6 +163,14 @@ internal fun CallOverlay(calls: Calls) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (showLocal && !showRemote) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(stringResource(if (ui.front) R.string.call_front else R.string.call_rear), color = Otm.NightText, style = OtmType.Name)
+                        if (ui.canSwitch) CameraSwitch(calls, ui)
+                    }
+                    if (ui.phase == CallPhase.Confirm) Text(stringResource(R.string.call_preview_only), color = Otm.NightSoft, style = OtmType.Body)
+                }
+                if (ui.cameraFailed && !ended) Text(stringResource(R.string.call_camera_unavailable), color = Otm.NightText)
                 if (offered) {
                     PrimaryButton(stringResource(if (incoming) R.string.call_accept else R.string.call_confirm), {
                         if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
@@ -166,7 +189,7 @@ internal fun CallOverlay(calls: Calls) {
                         IconBtn(OtmIcons.Unmuted, stringResource(if (ui.speaker) R.string.call_receiver else R.string.call_speaker), { calls.controls(ui.copy(speaker = !ui.speaker)) }, tint = if (ui.speaker) on else off)
                         if (ui.video) {
                             IconBtn(OtmIcons.Video, stringResource(if (ui.camera) R.string.call_stop_camera else R.string.call_camera), { calls.controls(ui.copy(camera = !ui.camera)) }, tint = if (ui.camera) on else off)
-                            IconBtn(OtmIcons.SwitchCamera, stringResource(R.string.call_flip), { calls.controls(ui.copy(front = !ui.front)) }, enabled = ui.camera, tint = on)
+                            if (ui.canSwitch) CameraSwitch(calls, ui)
                         }
                     }
                 }
@@ -178,6 +201,11 @@ internal fun CallOverlay(calls: Calls) {
             }
         }
     }
+}
+
+@Composable
+private fun CameraSwitch(calls: Calls, ui: CallUi) {
+    IconBtn(OtmIcons.SwitchCamera, stringResource(R.string.call_flip), calls::flip, enabled = ui.cameraReady && !ui.switching, tint = Otm.NightText)
 }
 
 @Composable
@@ -194,7 +222,8 @@ private fun CallStatus(ui: CallUi) {
         CallPhase.Incoming -> if (ui.video) R.string.call_incoming_video else R.string.call_incoming
         CallPhase.Dialing -> R.string.call_starting
         CallPhase.Ringing -> R.string.call_ringing
-        CallPhase.Connecting -> R.string.call_connecting
+        CallPhase.ExchangingKeys -> R.string.call_exchanging
+        CallPhase.Connecting -> if (ui.emojis.isBlank()) R.string.call_connecting else R.string.call_media
         CallPhase.Ended -> ui.reason
         CallPhase.Connected -> null
     }
@@ -202,19 +231,29 @@ private fun CallStatus(ui: CallUi) {
 }
 
 @Composable
-private fun VideoSurface(calls: Calls, local: Boolean, mirror: Boolean, modifier: Modifier = Modifier) {
+private fun VideoSurface(calls: Calls, local: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val egl = remember { EglBase.create() }
     val renderer = remember {
         SurfaceViewRenderer(context).apply {
             setZOrderMediaOverlay(local)
             init(egl.eglBaseContext, null)
-            setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+            setScalingType(if (local) RendererCommon.ScalingType.SCALE_ASPECT_FILL else RendererCommon.ScalingType.SCALE_ASPECT_FIT)
         }
     }
-    AndroidView(factory = { renderer }, update = { it.setMirror(mirror) }, modifier = modifier)
+    AndroidView(factory = { renderer }, modifier = modifier)
     DisposableEffect(renderer) {
-        calls.sink(local, renderer)
+        // Change mirroring on the first frame from the new lens, independent of recomposition.
+        var mirrored = false
+        val sink = if (local) VideoSink { frame ->
+            val front = calls.previewFront
+            if (front != mirrored) {
+                renderer.setMirror(front)
+                mirrored = front
+            }
+            renderer.onFrame(frame)
+        } else renderer
+        calls.sink(local, sink)
         onDispose {
             calls.sink(local, null)
             renderer.release()
