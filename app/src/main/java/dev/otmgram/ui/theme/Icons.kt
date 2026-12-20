@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.dp
  * Icon() tints them.
  */
 object OtmIcons {
+    val Phone = stroke("Phone", "M6 3H4Q2 3 3 7Q6 18 17 21Q21 22 21 20V17L16 14L13 16Q9 14 8 11L10 8L7 3Z")
+    val Video = stroke("Video", "M4 6H14Q16 6 16 8V16Q16 18 14 18H4Q2 18 2 16V8Q2 6 4 6Z", "M16 10L22 7V17L16 14")
     val Back = stroke("Back", "M15 5l-7 7 7 7")
     val Close = stroke("Close", "M6 6l12 12M18 6L6 18")
     val Bookmark = stroke("Bookmark", "M6 4h12v17l-6-4-6 4z")

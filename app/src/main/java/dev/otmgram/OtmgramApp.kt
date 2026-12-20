@@ -13,7 +13,7 @@ import dev.otmgram.core.location.LiveLocationSharing
 import dev.otmgram.core.location.MapSnapshots
 import dev.otmgram.core.log.AppLog
 import dev.otmgram.core.td.TdClient
-import dev.otmgram.sync.CallNotifier
+import dev.otmgram.sync.Calls
 import dev.otmgram.sync.CheckScheduler
 import dev.otmgram.sync.NotificationCenter
 import javax.inject.Inject
@@ -31,7 +31,7 @@ class OtmgramApp : Application(), SingletonImageLoader.Factory, Configuration.Pr
     lateinit var notifications: NotificationCenter
 
     @Inject
-    lateinit var calls: CallNotifier
+    lateinit var calls: Calls
 
     @Inject
     lateinit var liveLocation: LiveLocationSharing

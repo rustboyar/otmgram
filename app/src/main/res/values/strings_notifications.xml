@@ -28,8 +28,5 @@
     <string name="call_from">%1$s is calling</string>
     <string name="call_video_from">%1$s is video calling</string>
     <string name="call_someone">Someone</string>
-    <string name="call_answer_in_telegram_hint">Otmgram can\'t take calls: answer in Telegram</string>
-    <string name="call_answer_elsewhere">Otmgram can\'t take calls: answer in Telegram on another device</string>
-    <string name="call_answer_in_telegram">Answer in Telegram</string>
     <string name="call_decline">Decline</string>
 </resources>

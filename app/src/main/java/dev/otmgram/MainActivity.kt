@@ -1,5 +1,6 @@
 package dev.otmgram
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -17,7 +18,10 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.otmgram.data.Appearance
 import dev.otmgram.data.FileRepository
 import dev.otmgram.data.StickerRepository
+import dev.otmgram.sync.Calls
 import dev.otmgram.ui.AppRoot
+import dev.otmgram.ui.CallOverlay
+import dev.otmgram.ui.LocalCalls
 import dev.otmgram.ui.chat.LocalStickers
 import dev.otmgram.ui.incomingShare
 import dev.otmgram.ui.media.LocalFileRepository
@@ -28,6 +32,9 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
 
     @Inject
+    lateinit var calls: Calls
+
+    @Inject
     lateinit var settings: dev.otmgram.data.AppSettings
 
     @Inject
@@ -36,8 +43,14 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var files: FileRepository
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == ACTION_CALL) calls.minimize(false)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.action == ACTION_CALL) calls.minimize(false)
         // The user can override the system theme after the first frame.
         val bars = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
@@ -45,7 +58,7 @@ class MainActivity : ComponentActivity() {
         val openChatId = intent.getLongExtra(EXTRA_OPEN_CHAT, 0).takeIf { it != 0L }
         val share = incomingShare(intent)
         setContent {
-            CompositionLocalProvider(LocalFileRepository provides files, LocalStickers provides stickers) {
+            CompositionLocalProvider(LocalFileRepository provides files, LocalStickers provides stickers, LocalCalls provides calls) {
                 val appearance = settings.appearance.collectAsStateWithLifecycle(Appearance.System).value
                 val dark = appearance == Appearance.Evening || (appearance == Appearance.System && isSystemInDarkTheme())
                 DisposableEffect(dark) {
@@ -57,6 +70,7 @@ class MainActivity : ComponentActivity() {
                     // Exposes test tags as view ids to UI Automator, for driving the app via adb.
                     Box(Modifier.semantics { testTagsAsResourceId = true }) {
                         AppRoot(openChatId = if (share == null) openChatId else null, share = share)
+                        CallOverlay(calls)
                     }
                 }
             }
@@ -64,6 +78,8 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        const val ACTION_CALL = "dev.otmgram.CALL"
+
         /** A chat to open at start, by id. */
         const val EXTRA_OPEN_CHAT = "dev.otmgram.extra.OPEN_CHAT"
     }

@@ -153,6 +153,7 @@ fun ProfileScreen(
                             size = PHOTO_SIZE,
                         )
                         Text(profile.name, style = OtmType.Headline, color = Otm.Ink, textAlign = TextAlign.Center, modifier = Modifier.testTag("profileName"))
+                        if (profile.canOpenChat && profile.id > 0) dev.otmgram.ui.CallButton(profile.id, profile.name)
                         profile.subtitle?.let { Text(it, style = OtmType.Secondary, color = Otm.InkSoft) }
                     }
                 }

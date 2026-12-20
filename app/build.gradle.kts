@@ -137,6 +137,7 @@ dependencies {
     // Compose's own pitfalls (state, modifiers, effects), checked with lint.
     lintChecks(libs.compose.lint.checks)
     implementation(project(":tdlib"))
+    implementation(libs.ntgcalls)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

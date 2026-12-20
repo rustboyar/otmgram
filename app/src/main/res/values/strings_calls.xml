@@ -1,0 +1,29 @@
+<resources>
+    <string name="call_voice">Voice call</string>
+    <string name="call_video">Video call</string>
+    <string name="call_review">Open Otmgram to answer</string>
+    <string name="call_show">Open call</string>
+    <string name="call_accept">Answer</string>
+    <string name="call_end">End call</string>
+    <string name="call_ongoing">Call in progress</string>
+    <string name="call_starting">Calling…</string>
+    <string name="call_ringing">Ringing…</string>
+    <string name="call_connecting">Connecting…</string>
+    <string name="call_failed">Call couldn’t connect</string>
+    <string name="call_permissions">Allow microphone access for voice calls and camera access for video calls.</string>
+    <string name="call_mute">Mute</string>
+    <string name="call_unmute">Unmute</string>
+    <string name="call_speaker">Speaker</string>
+    <string name="call_receiver">Earpiece</string>
+    <string name="call_camera">Turn camera on</string>
+    <string name="call_flip">Switch camera</string>
+    <string name="call_canceled">Call ended</string>
+    <string name="call_confirm">Start call</string>
+    <string name="call_incoming_video">Incoming video call</string>
+    <string name="call_busy">Busy</string>
+    <string name="call_unavailable">Call unavailable</string>
+    <string name="call_missed">No answer</string>
+    <string name="call_return">Return to call</string>
+    <string name="call_minimize">Minimize call</string>
+    <string name="call_stop_camera">Turn camera off</string>
+</resources>

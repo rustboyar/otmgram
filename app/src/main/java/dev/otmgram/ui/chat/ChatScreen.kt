@@ -325,7 +325,11 @@ fun ChatScreen(
                             { ChatAvatar(viewModel.chatId, h.title, h.photoFileId, h.minithumbnail, size = 38.dp, savedMessages = h.isSavedMessages) }
                         },
                         onTitleClick = header?.profile?.let { profile -> { onOpenProfile(profile) } },
-                        actions = { IconBtn(OtmIcons.Search, stringResource(R.string.search_chat), search::open, tag = "search") },
+                        actions = {
+                            val user = header?.profile?.userId ?: 0L
+                            if (user > 0) dev.otmgram.ui.CallButton(user, title)
+                            IconBtn(OtmIcons.Search, stringResource(R.string.search_chat), search::open, tag = "search")
+                        },
                     )
                 }
             }
