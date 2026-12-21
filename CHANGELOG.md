@@ -5,6 +5,8 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+## 0.9.3 - 2026-12-21
+
 ### Added
 - Open recent photos from the paperclip on supported phones. Select up to ten items, add a caption and send from the gallery, or review the full photos first. Other phones keep the system picker.
 - Add, replace, reorder and remove photos in an album. Tap Undo to bring back a removed photo and its edits.
