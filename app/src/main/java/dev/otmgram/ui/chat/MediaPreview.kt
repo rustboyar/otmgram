@@ -1,0 +1,331 @@
+package dev.otmgram.ui.chat
+
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.otmgram.R
+import dev.otmgram.core.media.FilmLook
+import dev.otmgram.data.FilmPreviews
+import dev.otmgram.data.SendQuality
+import dev.otmgram.data.SizeEstimate
+import dev.otmgram.ui.theme.DialogTags
+import dev.otmgram.ui.theme.FullScreenDialog
+import dev.otmgram.ui.theme.IconBtn
+import dev.otmgram.ui.theme.Otm
+import dev.otmgram.ui.theme.OtmDialog
+import dev.otmgram.ui.theme.OtmIcons
+import dev.otmgram.ui.theme.OtmType
+import dev.otmgram.ui.theme.OtmgramTheme
+import dev.otmgram.ui.theme.PillField
+import dev.otmgram.ui.theme.ProseKeyboard
+import dev.otmgram.ui.theme.TextAction
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+internal fun MediaPreviewScreen(
+    draft: MediaDraft<Uri>,
+    chatTitle: String,
+    defaultQuality: SendQuality,
+    sizes: SizeEstimate?,
+    initialCaption: String,
+    onSend: (String, SendQuality, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    films: FilmPreviews,
+    lastFilm: FilmLook.Stock? = null,
+    onAdd: () -> Unit = {},
+    onReplace: () -> Unit = {},
+    onFile: () -> Unit = {},
+    onLocation: () -> Unit = {},
+    onVoice: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val items = draft.items
+    var types by remember(draft) { mutableStateOf(emptyMap<Uri, String>()) }
+    LaunchedEffect(items.toSet()) {
+        // A cloud provider may block even when querying the type. Keep resolved entries across taps.
+        types = types.filterKeys { it in items }
+        for (item in items) {
+            if (item in types) continue
+            val type = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.getType(item) }.getOrNull().orEmpty()
+            }
+            types = types + (item to type)
+            if (!type.startsWith("image/") && !type.startsWith("video/")) draft.markUnavailable(item, true)
+        }
+    }
+    val photos = remember(types, items) { items.filter { types[it].orEmpty().startsWith("image/") && types[it] != "image/gif" } }
+    val animated = items.size > 1 && items.any { types[it] == "image/gif" }
+    val ready = draft.unavailable.isEmpty() && items.all { it in types }
+    val quality = draft.quality ?: defaultQuality
+    val caption = draft.caption ?: initialCaption
+    var showQuality by remember { mutableStateOf(false) }
+    var galleryEntry by remember { mutableIntStateOf(0) }
+    var discard by remember { mutableStateOf(false) }
+    var confirmFiles by remember { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val send: (Boolean) -> Unit = { asFiles ->
+        keyboard?.hide()
+        onSend(caption, quality, asFiles)
+    }
+    fun add() {
+        if (draft.returnToGallery) {
+            draft.returnToAlbum = false
+            draft.page = MediaPage.Gallery
+        } else onAdd()
+    }
+    fun close() {
+        if (draft.hasEdits || caption != initialCaption || (draft.page == MediaPage.Gallery && draft.items.isNotEmpty())) {
+            discard = true
+        } else onDismiss()
+    }
+    fun back() {
+        when {
+            draft.session != null -> draft.finish(false, photos)
+            draft.page == MediaPage.Album -> draft.page = MediaPage.Preview
+            draft.returnToAlbum -> {
+                draft.returnToAlbum = false
+                draft.page = MediaPage.Album
+            }
+            draft.returnToGallery -> draft.page = MediaPage.Gallery
+            else -> close()
+        }
+    }
+
+    val captionBar: @Composable () -> Unit = {
+        if (draft.unavailable.isNotEmpty() && (draft.page != MediaPage.Preview || draft.active !in draft.unavailable)) {
+            MediaNote(stringResource(R.string.media_bad_item))
+        }
+        CaptionBar(caption, { draft.caption = it }, draft.items.size, ready, { send(false) })
+    }
+
+    if (draft.page == MediaPage.Gallery) {
+        key(galleryEntry) {
+            GallerySheet(
+                draft, chatTitle, quality, ::close, { showQuality = true }, onAdd,
+                onFile = { onDismiss(); onFile() },
+                onLocation = { onDismiss(); onLocation() },
+                onVoice = { onDismiss(); onVoice() },
+                caption = captionBar,
+            )
+        }
+    } else {
+        val album = draft.page == MediaPage.Album
+        val dark = !album || Otm.evening
+        FullScreenDialog(::back, dark = dark) {
+            OtmgramTheme(dark) {
+                val background = if (album) Otm.Paper else Otm.Night
+                val captioning = WindowInsets.isImeVisible && draft.session == null
+                val window = LocalWindowInfo.current.containerSize
+                val tight = with(LocalDensity.current) { window.height.toDp() < 580.dp }
+                val landscape = window.width > window.height && with(LocalDensity.current) { window.width.toDp() >= 560.dp }
+                val session = draft.session
+                Column(Modifier.fillMaxSize().background(background).safeDrawingPadding().then(DialogTags)) {
+                    if (session != null) {
+                        EditorHeader(session, onCancel = { draft.finish(false, photos) }, onDone = { draft.finish(true, photos) })
+                    } else if (!captioning || !tight) {
+                        MediaHeader(draft, chatTitle, quality, ::back, { showQuality = true }, ::add, onReplace, { confirmFiles = true })
+                    }
+                    if (!captioning && draft.limitReached) MediaNote(stringResource(R.string.media_limit))
+                    if (animated && session == null && !captioning) MediaNote(stringResource(R.string.media_gif_separate))
+                    val item = draft.active
+                    if (album && !captioning) {
+                        AlbumPanel(draft, ::add, landscape, Modifier.weight(1f))
+                    } else if (item != null && item !in types) {
+                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                    } else if (item != null) {
+                        key(item) {
+                            PhotoPanel(
+                                item, draft, item in photos, films, lastFilm, photos.size, captioning, tight, landscape, ::add,
+                                Modifier.weight(1f),
+                            )
+                        }
+                    } else {
+                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            TextAction(stringResource(R.string.media_add), ::add)
+                        }
+                    }
+                    if (session == null) {
+                        if (!captioning) draft.removed?.let {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(stringResource(R.string.media_removed), style = OtmType.Body, color = Otm.Ink, modifier = Modifier.weight(1f))
+                                TextAction(stringResource(R.string.media_undo), draft::undoRemoval, Modifier.testTag("undoRemoval"))
+                            }
+                        }
+                        if (draft.items.isNotEmpty()) captionBar()
+                    }
+                }
+            }
+        }
+    }
+    if (showQuality) QualitySheet(quality, sizes, draft.hasEdits, { draft.quality = it; showQuality = false }, { showQuality = false })
+    if (discard || confirmFiles) {
+        val files = confirmFiles
+        val dismiss = {
+            // ModalBottomSheet already hid itself on system Back. Restore it on cancellation.
+            if (discard && draft.page == MediaPage.Gallery) galleryEntry++
+            discard = false
+            confirmFiles = false
+        }
+        OtmDialog(
+            title = stringResource(
+                when {
+                    !files -> R.string.media_discard
+                    draft.hasEdits -> R.string.media_files_prompt
+                    else -> R.string.media_files_action
+                },
+            ),
+            text = if (files) stringResource(R.string.media_files_hint) else null,
+            onDismiss = dismiss,
+            confirm = {
+                TextAction(stringResource(if (files) R.string.send else R.string.media_discard_action), {
+                    if (files) {
+                        confirmFiles = false
+                        send(true)
+                    } else onDismiss()
+                }, Modifier.testTag("confirmMediaAction"))
+            },
+        )
+    }
+}
+
+@Composable
+internal fun MediaNote(message: String) {
+    Text(message, style = OtmType.Secondary, color = Otm.InkSoft, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+}
+
+@Composable
+private fun MediaHeader(
+    draft: MediaDraft<Uri>,
+    title: String,
+    quality: SendQuality,
+    back: () -> Unit,
+    qualityMenu: () -> Unit,
+    add: () -> Unit,
+    replace: () -> Unit,
+    files: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val n = draft.items.size
+    val album = draft.page == MediaPage.Album
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconBtn(OtmIcons.Back, stringResource(R.string.back), back, tag = "cancelSend", size = 48.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+            Text(title, style = OtmType.Name, color = Otm.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (n > 0) Text(
+                if (album) pluralStringResource(R.plurals.media_items, n, n) else stringResource(R.string.media_position, draft.index + 1, n),
+                style = OtmType.Secondary, color = Otm.InkSoft, maxLines = 1,
+            )
+        }
+        if (album) {
+            TextAction(stringResource(R.string.photo_apply), back, Modifier.testTag("albumDone"))
+        } else {
+            if (n > 1) {
+                Row(
+                    Modifier.clip(CircleShape).clickable(role = Role.Button) {
+                        draft.returnToAlbum = false
+                        draft.page = MediaPage.Album
+                    }.heightIn(min = 48.dp).padding(horizontal = 8.dp).testTag("album"),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(OtmIcons.Album, null, Modifier.size(16.dp), tint = Otm.Slate)
+                    Text(stringResource(R.string.media_album), style = OtmType.Secondary, color = Otm.Slate)
+                }
+            }
+            QualityButton(quality, qualityMenu)
+            Box {
+                IconBtn(OtmIcons.More, stringResource(R.string.media_more), { menu = true }, size = 48.dp, tag = "mediaMore")
+                DropdownMenu(menu, { menu = false }) {
+                    if (n < MAX_PICKED_MEDIA) DropdownMenuItem({ Text(stringResource(R.string.media_add)) }, { menu = false; add() })
+                    draft.active?.let { active ->
+                        DropdownMenuItem({ Text(stringResource(R.string.media_replace)) }, { menu = false; draft.replace = active; replace() })
+                        DropdownMenuItem({ Text(stringResource(R.string.media_remove)) }, { menu = false; draft.remove(active) })
+                        DropdownMenuItem({ Text(stringResource(R.string.media_files_action)) }, { menu = false; files() })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CaptionBar(value: String, onChange: (String) -> Unit, count: Int, ready: Boolean, send: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PillField(
+            value, onChange, Modifier.weight(1f).testTag("caption"), stringResource(R.string.caption),
+            maxLines = if (LocalWindowInfo.current.containerSize.run { width > height }) 2 else 3, keyboardOptions = ProseKeyboard, bordered = true,
+        )
+        Box {
+            IconBtn(
+                OtmIcons.Send, if (count > 1) pluralStringResource(R.plurals.media_send_count, count, count) else stringResource(R.string.send),
+                send, tint = Otm.OnSlate, background = Otm.Slate, size = 48.dp, iconSize = 25.dp, tag = "sendMedia", enabled = count > 0 && ready,
+            )
+            if (count > 1) Box(Modifier.align(Alignment.TopEnd).size(20.dp).background(Otm.SlateDeep, CircleShape).border(1.dp, Otm.Paper, CircleShape), contentAlignment = Alignment.Center) {
+                Text(count.toString(), style = OtmType.Time, color = Otm.OnSlate)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MediaTool(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, active: Boolean = false) {
+    val tint = when {
+        !enabled -> Otm.InkFaint
+        active -> Otm.Slate
+        else -> Otm.Ink
+    }
+    Column(
+        modifier.widthIn(min = 48.dp).heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 4.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+    ) {
+        Icon(icon, null, Modifier.size(23.dp), tint = tint)
+        Text(label, style = OtmType.Secondary, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

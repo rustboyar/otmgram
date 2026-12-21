@@ -57,6 +57,7 @@ internal fun ComposerPanels(
     onFile: () -> Unit,
     onLocation: () -> Unit,
     onVoice: () -> Unit,
+    openGallerySheet: (() -> Unit)? = null,
     input: @Composable (focus: FocusRequester, onStickers: () -> Unit, onAttach: () -> Unit) -> Unit,
 ) {
     val focus = remember { FocusRequester() }
@@ -84,7 +85,7 @@ internal fun ComposerPanels(
         requestingKeyboard = false
         keyboard?.hide()
         stickers.close()
-        attaching = !attaching
+        if (openGallerySheet != null) openGallerySheet() else attaching = !attaching
     }
 
     // AnimatedContent keeps the outgoing panel around as it fades out.

@@ -1,0 +1,59 @@
+<resources>
+    <string name="media_view">View</string>
+    <string name="media_attach_to">Attach to %1$s</string>
+    <plurals name="media_review_count">
+        <item quantity="one">%1$d selected · Review</item>
+        <item quantity="other">%1$d selected · Review</item>
+    </plurals>
+    <string name="media_position">%1$d of %2$d</string>
+    <string name="media_limit">Select up to 10 items at a time</string>
+    <string name="media_bad_item">Can’t open this item. Replace or remove it.</string>
+    <string name="media_album">Album</string>
+    <string name="media_earlier">Earlier</string>
+    <string name="media_later">Later</string>
+    <string name="media_add">Add photos</string>
+    <string name="media_replace">Replace</string>
+    <string name="media_more">More options</string>
+    <string name="media_remove">Remove</string>
+    <string name="media_removed">Item removed</string>
+    <string name="media_discard">Discard these changes?</string>
+    <string name="media_discard_action">Discard</string>
+    <string name="media_files_action">Send originals as files</string>
+    <string name="media_files_prompt">Send the original files without your edits?</string>
+    <string name="media_files_hint">Original files may include location data.</string>
+    <string name="media_quality_for">Quality for this selection</string>
+    <string name="media_sd_detail">Photos up to 1,280 px · Video up to 480p</string>
+    <string name="media_hd_detail">Photos up to 2,560 px · Video up to 720p</string>
+    <string name="media_original_detail">No extra compression by Otmgram</string>
+    <string name="media_original_edit">Edited photos are saved as JPEG up to 2,560 px. Other items keep their original quality.</string>
+    <string name="media_estimates">Estimated sizes for the selection before edits</string>
+    <plurals name="media_send_count">
+        <item quantity="one">Send %1$d item</item>
+        <item quantity="other">Send %1$d items</item>
+    </plurals>
+    <string name="media_gif_separate">GIFs send separately</string>
+    <string name="media_attach_browse">Open system picker</string>
+    <string name="media_color">Color %1$d</string>
+    <string name="media_undo">Undo</string>
+    <string name="media_redo">Redo</string>
+    <string name="media_crop">Crop</string>
+    <string name="media_free">Free</string>
+    <string name="media_crop_hint">Drag the corners to resize or tap to center the frame</string>
+    <string name="media_pen">Pen</string>
+    <string name="media_eraser">Eraser</string>
+    <string name="media_width">Stroke width</string>
+    <string name="media_text_size">Size</string>
+    <string name="media_text_simple">Simple</string>
+    <string name="media_text_serif">Serif</string>
+    <string name="media_text_bold">Bold</string>
+    <string name="media_text_box">Box</string>
+    <string name="media_text_hint">Tap the photo to position your text</string>
+    <string name="media_text_edit">Edit</string>
+    <string name="media_film">Film</string>
+    <string name="media_compare">Compare</string>
+    <string name="media_compare_end">Show film</string>
+    <plurals name="media_film_all">
+        <item quantity="one">Apply to %1$d photo</item>
+        <item quantity="other">Apply to all %1$d photos</item>
+    </plurals>
+</resources>

@@ -47,7 +47,7 @@ val appVersionCode = run {
 
 android {
     namespace = "dev.otmgram"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
@@ -141,6 +141,7 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.photopicker)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)

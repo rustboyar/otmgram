@@ -126,7 +126,6 @@ class ChatViewModel @Inject constructor(
     /** The film photos were last sent with, offered first. */
     val lastFilm: StateFlow<FilmLook.Stock?> = appSettings.lastFilm.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** Sends the picked media; photos in [film], which is then offered first next time. */
     private val draftLoaded = kotlinx.coroutines.CompletableDeferred<Unit>()
 
     fun reviewShare(share: dev.otmgram.ui.IncomingShare) {
@@ -140,10 +139,13 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    fun sendMedia(caption: String, quality: SendQuality, film: FilmLook.Stock?) {
+    fun sendMedia(caption: String, quality: SendQuality, asFiles: Boolean) {
+        val draft = outgoing.draft ?: return
+        if (draft.items.isEmpty()) return
         mentions.dismiss()
-        outgoing.sendMedia(composer.takeCaption(caption), quality, film)
-        if (film != null) lasting.launch { appSettings.setLastFilm(film) }
+        val film = draft.items.mapNotNull { draft.edits[it]?.film }.lastOrNull()
+        outgoing.sendMedia(composer.takeCaption(caption), quality, asFiles)
+        if (!asFiles && film != null) lasting.launch { appSettings.setLastFilm(film) }
     }
 
     fun sendFiles(caption: String) {

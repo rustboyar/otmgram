@@ -240,12 +240,17 @@ class ChatPartsTest {
     @Test
     fun `an album gets the caption on its first item only`() = runTest {
         val captions = mutableListOf<String>()
+        val prepared = mutableListOf<Pair<String, Int>>()
         var sent = 0
         val queue = OutgoingQueue<String>(
             backgroundScope,
             backgroundScope,
             estimate = { SizeEstimate(10, 3, 5) },
-            prepareMedia = { _, caption, _, _ -> captions += caption.text; TdApi.InputMessageText() },
+            prepareMedia = { item, caption, _, edits ->
+                prepared += item to edits.turns
+                captions += caption.text
+                TdApi.InputMessageText()
+            },
             prepareFile = { _, _ -> TdApi.InputMessageText() },
             send = { items, reply ->
                 assertEquals(7L, reply)
@@ -257,13 +262,21 @@ class ChatPartsTest {
         assertEquals("draft\nshared", queue.initialCaption("draft"))
         queue.cancelFiles()
         assertEquals("draft", queue.initialCaption("draft"))
-        queue.pickMedia(listOf("a", "b", "c"))
+        queue.pickMedia(listOf("a", "b"))
+        val draft = checkNotNull(queue.draft)
+        draft.start(PhotoTool.Crop)
+        draft.session!!.change(draft.current.rotate())
+        draft.finish(true, draft.items)
+        queue.pickMedia(listOf("c", "a"))
+        draft.move(-1)
+        draft.move(-1)
         runCurrent()
         assertEquals(SizeEstimate(10, 3, 5), queue.sizes)
         queue.sendMedia(AttachmentCaption(TdApi.FormattedText("the view", emptyArray()), 7L), SendQuality.HD)
         assertTrue(queue.preparing)
         runCurrent()
         assertEquals(listOf("the view", "", ""), captions)
+        assertEquals(listOf("c" to 0, "a" to 1, "b" to 0), prepared)
         assertEquals(3, sent)
         assertFalse(queue.preparing)
         assertTrue(queue.media.isEmpty())

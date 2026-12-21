@@ -4,8 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.ImageDecoder
-import android.graphics.Paint
-import android.graphics.Rect
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -20,6 +18,8 @@ import dev.otmgram.core.log.AppLog
 import dev.otmgram.core.media.FilmLook
 import dev.otmgram.core.media.MediaTranscoder
 import dev.otmgram.core.media.OutgoingFiles
+import dev.otmgram.core.media.PhotoEdits
+import dev.otmgram.core.media.render
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
@@ -72,9 +72,9 @@ class OutgoingMedia @Inject constructor(
     /**
      * A photo or video picked from the gallery, with an optional caption; null for other
      * types. Large photos and videos are made smaller first, to [quality]; a photo is
-     * developed in [film], if set.
+     * rendered once with [edits], if any.
      */
-    suspend fun fromGallery(uri: Uri, caption: TdApi.FormattedText, quality: SendQuality = SendQuality.HD, film: FilmLook.Stock? = null): TdApi.InputMessageContent? {
+    suspend fun fromGallery(uri: Uri, caption: TdApi.FormattedText, quality: SendQuality = SendQuality.HD, edits: PhotoEdits = PhotoEdits.None): TdApi.InputMessageContent? {
         val target = quality.target
         val type = withContext(Dispatchers.IO) { context.contentResolver.getType(uri).orEmpty() }
         val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(type)
@@ -84,7 +84,7 @@ class OutgoingMedia @Inject constructor(
             type.startsWith("image/") -> withContext(Dispatchers.IO) {
                 val original = copy(uri, files.newFile(extension ?: "jpg"))
                 when {
-                    film != null -> photo(filmedPhoto(original, film, target?.photoSide ?: FilmLook.MAX_SIDE), caption)
+                    edits != PhotoEdits.None -> photo(editedPhoto(original, edits, target?.photoSide ?: FilmLook.MAX_SIDE), caption)
                     target != null -> photo(compressedPhoto(original, type, target), caption)
                     else -> photo(original, caption)
                 }
@@ -231,28 +231,22 @@ class OutgoingMedia @Inject constructor(
         return output
     }
 
-    /**
-     * The photo developed in [film], at most [side] px, as JPEG. Its glow comes from it at
-     * [FilmLook.MAX_SIDE], as in the preview; Telegram keeps photos no larger anyway, so
-     * Original with a film is that size too.
-     */
-    private fun filmedPhoto(file: File, film: FilmLook.Stock, side: Int): File {
+    /** An untouched original bypasses this path. All tools operate on a private bitmap. */
+    private fun editedPhoto(file: File, edits: PhotoEdits, side: Int): File {
         val full = FilmLook.decode(ImageDecoder.createSource(file), FilmLook.MAX_SIDE)
-        // Smaller from the photo already decoded, rather than decoding the file again.
-        val scale = side.toFloat() / max(full.width, full.height)
-        val photo = if (scale >= 1f) {
-            full
-        } else {
-            createBitmap((full.width * scale).roundToInt().coerceAtLeast(1), (full.height * scale).roundToInt().coerceAtLeast(1)).applyCanvas {
-                drawBitmap(full, null, Rect(0, 0, width, height), Paint(Paint.FILTER_BITMAP_FLAG))
-            }
-        }
-        FilmLook.mask(full).use { mask -> FilmLook.develop(mask, photo, film) }
-        if (photo !== full) full.recycle()
         val output = files.newFile("jpg")
-        output.outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
-        photo.recycle()
-        file.delete()
+        try {
+            edits.film?.let { stock -> FilmLook.mask(full).use { FilmLook.develop(it, full, stock) } }
+            val result = edits.render(full, side)
+            try {
+                output.outputStream().use { check(result.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it)) }
+            } finally {
+                result.recycle()
+            }
+        } finally {
+            full.recycle()
+            file.delete()
+        }
         return output
     }
 

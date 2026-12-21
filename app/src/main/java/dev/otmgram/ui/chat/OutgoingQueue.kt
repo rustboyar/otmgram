@@ -4,11 +4,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import dev.otmgram.core.media.FilmLook
+import dev.otmgram.core.media.PhotoEdits
 import dev.otmgram.data.SendQuality
 import dev.otmgram.data.SizeEstimate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 
@@ -19,18 +20,20 @@ import org.drinkless.tdlib.TdApi
  * Preparing and sending run in [sendScope], which should outlive the screen: leaving the
  * chat while media is being compressed must still send it.
  */
-class OutgoingQueue<T>(
+class OutgoingQueue<T : Any>(
     private val scope: CoroutineScope,
     private val sendScope: CoroutineScope,
     private val estimate: suspend (List<T>) -> SizeEstimate,
-    private val prepareMedia: suspend (item: T, caption: TdApi.FormattedText, quality: SendQuality, film: FilmLook.Stock?) -> TdApi.InputMessageContent?,
+    private val prepareMedia: suspend (item: T, caption: TdApi.FormattedText, quality: SendQuality, edits: PhotoEdits) -> TdApi.InputMessageContent?,
     private val prepareFile: suspend (item: T, caption: TdApi.FormattedText) -> TdApi.InputMessageContent,
     private val send: suspend (List<TdApi.InputMessageContent>, replyTo: Long?) -> Unit,
     private val onError: (Exception) -> Unit,
 ) {
     /** Photos and videos waiting for a caption. */
-    var media by mutableStateOf<List<T>>(emptyList())
+    internal var draft by mutableStateOf<MediaDraft<T>?>(null)
         private set
+    val media get() = draft?.items.orEmpty()
+    private var estimating: Job? = null
 
     /** Size of [media] as it is and in each quality, once estimated. */
     var sizes by mutableStateOf<SizeEstimate?>(null)
@@ -54,18 +57,33 @@ class OutgoingQueue<T>(
 
     fun previewShare(items: List<T>, text: String, visual: Boolean) {
         sharedText = text
-        if (visual) pickMedia(items) else pickFiles(items)
+        if (visual) {
+            // Shares may contain more than one Telegram album.
+            draft = MediaDraft(items, ::estimateSelection)
+            estimateSelection(media)
+        } else pickFiles(items)
     }
 
     fun initialCaption(draft: String): String = listOf(draft, sharedText).filter(String::isNotBlank).joinToString("\n")
 
+    fun openGallery() {
+        draft = MediaDraft(onItemsChanged = ::estimateSelection)
+    }
+
     fun pickMedia(items: List<T>) {
-        media = items
+        if (items.isEmpty()) return
+        val current = draft ?: MediaDraft<T>(onItemsChanged = ::estimateSelection).also { draft = it }
+        current.add(items)
+        current.page = MediaPage.Preview
+    }
+
+    private fun estimateSelection(items: List<T>) {
+        estimating?.cancel()
         sizes = null
-        if (items.isNotEmpty()) scope.launch {
+        if (items.isNotEmpty()) estimating = scope.launch {
             guarded {
                 val result = estimate(items)
-                if (media == items) sizes = result
+                if (media.toSet() == items.toSet()) sizes = result
             }
         }
     }
@@ -74,16 +92,20 @@ class OutgoingQueue<T>(
         files = items
     }
 
-    fun sendMedia(caption: AttachmentCaption, quality: SendQuality, film: FilmLook.Stock? = null) {
-        val items = media
-        sharedText = ""
-        media = emptyList()
+    fun sendMedia(caption: AttachmentCaption, quality: SendQuality, asFiles: Boolean = false) {
+        val selection = draft ?: return
+        val items = selection.items
+        if (items.isEmpty()) return
+        val edits = selection.edits
+        cancelMedia()
         preparingItem = 1
         itemCount = items.size
         preparing = true
         sendScope.launch {
             try {
-                sendItems(items, caption) { item, text -> prepareMedia(item, text, quality, film) }
+                sendItems(items, caption) { item, text ->
+                    if (asFiles) prepareFile(item, text) else checkNotNull(prepareMedia(item, text, quality, edits[item] ?: PhotoEdits.None))
+                }
             } finally {
                 preparing = false
             }
@@ -111,7 +133,8 @@ class OutgoingQueue<T>(
 
     fun cancelMedia() {
         sharedText = ""
-        media = emptyList()
+        draft = null
+        estimateSelection(emptyList())
     }
 
     fun cancelFiles() {

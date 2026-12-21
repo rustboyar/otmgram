@@ -5,6 +5,14 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+### Added
+- Open recent photos from the paperclip on supported phones. Select up to ten items, add a caption and send from the gallery, or review the full photos first. Other phones keep the system picker.
+- Add, replace, reorder and remove photos in an album. Tap Undo to bring back a removed photo and its edits.
+- Crop and rotate photos, draw with a pen or eraser, position styled text, and compare film looks. Each photo keeps its own edits. Apply a film to all selected photos in one tap.
+
+### Changed
+- The preview fits the whole image and makes room for the keyboard while you write. Tap the quality button to see sizes or choose SD, HD or Original. Use the menu to send original files without edits.
+
 ## 0.9.2 - 2026-12-20
 
 ### Added

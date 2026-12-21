@@ -3,7 +3,6 @@ package dev.otmgram.ui.chat
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,7 +10,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.content.FileProvider
@@ -19,16 +19,22 @@ import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.otmgram.R
+import dev.otmgram.core.media.MediaTranscoder
 import dev.otmgram.core.media.OutgoingFiles
+import dev.otmgram.data.FilmPreviews
+import dev.otmgram.data.OutgoingMedia
+import dev.otmgram.data.SendQuality
 import dev.otmgram.ui.incomingShare
 import dev.otmgram.ui.theme.Otm
 import dev.otmgram.ui.theme.OtmgramTheme
+import kotlinx.coroutines.runBlocking
+import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
-import java.util.concurrent.atomic.AtomicReference
+import java.io.File
 
 class EveningChatTest {
     @get:Rule val compose = createComposeRule()
@@ -37,30 +43,37 @@ class EveningChatTest {
     @Test
     fun reviewPhotoEditsOnACopy() {
         val original = OutgoingFiles(context).newFile("png")
-        val edited = AtomicReference<Uri?>()
+        var edited: File? = null
         try {
             original.outputStream().use { createBitmap(96, 48).compress(Bitmap.CompressFormat.PNG, 100, it) }
             val source = FileProvider.getUriForFile(context, "${context.packageName}.files", original)
+            val draft = MediaDraft(listOf(source))
+            val previews = FilmPreviews(context)
             compose.setContent {
                 OtmgramTheme(true) {
-                    PhotoEditor(source, {}, edited::set)
+                    MediaPreviewScreen(draft, "Maya", SendQuality.HD, null, "", { _, _, _ -> }, {}, previews)
                 }
             }
-            val crop = context.getString(R.string.photo_crop)
-            compose.waitUntil(5000L) { compose.onAllNodesWithText(crop).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText(context.getString(R.string.photo_turn)).performClick()
-            compose.onNodeWithText(crop).performClick()
-            compose.onNodeWithText(context.getString(R.string.photo_apply)).performClick()
-            compose.waitUntil(5000L) { edited.get() != null }
-            val copy = checkNotNull(edited.get())
-            assertNotEquals(source, copy)
-            val result = context.contentResolver.openInputStream(copy).use { BitmapFactory.decodeStream(it) }
+            compose.waitUntil(5000L) { compose.onAllNodesWithTag("filmPhoto").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("tool-Crop").performClick()
+            compose.onNodeWithTag("rotatePhoto").performClick()
+            compose.onNodeWithText("1:1").performClick()
+            compose.onNodeWithTag("applyTool").performClick()
+            val files = OutgoingFiles(context)
+            val outgoing = OutgoingMedia(context, files, MediaTranscoder(context, files))
+            val photo = runBlocking {
+                outgoing.fromGallery(source, TdApi.FormattedText("", emptyArray()), SendQuality.Original, draft.current)
+            } as TdApi.InputMessagePhoto
+            val copy = File((photo.photo.photo as TdApi.InputFileLocal).path)
+            edited = copy
+            assertNotEquals(original, copy)
+            val result = BitmapFactory.decodeFile(copy.path)
             assertEquals(48, result.width)
             assertEquals(48, result.height)
             assertEquals(96, BitmapFactory.decodeFile(original.path).width)
         } finally {
             original.delete()
-            edited.get()?.let { context.contentResolver.delete(it, null, null) }
+            edited?.delete()
         }
     }
 

@@ -13,6 +13,17 @@ import androidx.compose.ui.unit.dp
  * Icon() tints them.
  */
 object OtmIcons {
+    val Crop = stroke("Crop", "M6 3v13q0 2 2 2h13M3 6h13q2 0 2 2v13")
+    val Text = stroke("Text", "M4 8V4h16v4M12 4v16M8 20h8")
+    val Film = stroke("Film", circle(8f, 9f, 6f), circle(16f, 9f, 6f), circle(12f, 15f, 6f))
+    val Add = stroke("Add", "M12 4v16M4 12h16")
+    val Album = stroke("Album", "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z")
+    val Earlier = stroke("Earlier", "M20 12H4m7-7-7 7 7 7")
+    val Later = stroke("Later", "M4 12h16m-7-7 7 7-7 7")
+    val Rotate = stroke("Rotate", "M3 12a9 9 0 1 0 3-7M6 1v5h5M9 9h7v7H9z")
+    val Undo = stroke("Undo", "M4 8h10a6 6 0 0 1 0 12h-2M9 3 4 8l5 5")
+    val Redo = stroke("Redo", "M20 8H10a6 6 0 0 0 0 12h2M15 3l5 5-5 5")
+    val Eraser = stroke("Eraser", "M13 20h8M3 13l10-10q1-1 2 0l6 6q1 1 0 2l-9 9H8l-5-5q-1-1 0-2zM8 8l8 8")
     val Phone = stroke("Phone", "M6 3H4Q2 3 3 7Q6 18 17 21Q21 22 21 20V17L16 14L13 16Q9 14 8 11L10 8L7 3Z")
     val Video = stroke("Video", "M4 6H14Q16 6 16 8V16Q16 18 14 18H4Q2 18 2 16V8Q2 6 4 6Z", "M16 10L22 7V17L16 14")
     val Back = stroke("Back", "M15 5l-7 7 7 7")

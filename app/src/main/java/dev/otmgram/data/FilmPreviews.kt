@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.core.graphics.scale
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.otmgram.core.media.FilmLook
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
@@ -54,27 +55,37 @@ class FilmPreview internal constructor(private val photo: Bitmap, private val sq
 class FilmPreviews @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    /** True for photos a film can be applied to: still images, not GIFs. */
-    fun canDevelop(uri: Uri): Boolean = context.contentResolver.getType(uri).orEmpty().let { it.startsWith("image/") && it != "image/gif" }
+    // Bound full-size decodes when moving quickly between photos or waiting on a cloud provider.
+    private val decoders = Dispatchers.IO.limitedParallelism(2)
 
-    /** [uri]'s photo ready for previews; null if it isn't a photo or can't be read. */
-    suspend fun load(uri: Uri): FilmPreview? = withContext(Dispatchers.Default) {
-        if (!canDevelop(uri)) return@withContext null
+    /** The caller has already checked that [uri] is a still photo. */
+    suspend fun load(uri: Uri): FilmPreview? {
+        var result: FilmPreview? = null
+        try {
+            withContext(decoders) { result = decode(uri) }
+        } catch (cancelled: CancellationException) {
+            // Cancellation can race with the handoff to the UI after the native mask was made.
+            result?.close()
+            throw cancelled
+        }
+        return result
+    }
+
+    private fun decode(uri: Uri): FilmPreview? =
         try {
             val full = FilmLook.decode(ImageDecoder.createSource(context.contentResolver, uri), FilmLook.MAX_SIDE)
-            val mask = FilmLook.mask(full)
             val scale = min(1f, PREVIEW_SIDE.toFloat() / max(full.width, full.height))
-            val photo = full.scale((full.width * scale).roundToInt(), (full.height * scale).roundToInt())
+            val photo = full.scale((full.width * scale).roundToInt().coerceAtLeast(1), (full.height * scale).roundToInt().coerceAtLeast(1))
             val side = min(photo.width, photo.height)
             val crop = Bitmap.createBitmap(photo, (photo.width - side) / 2, (photo.height - side) / 2, side, side)
             val square = crop.scale(THUMBNAIL_SIDE, THUMBNAIL_SIDE)
             if (crop !== photo && crop !== square) crop.recycle()
+            val mask = FilmLook.mask(full)
             if (photo !== full) full.recycle()
             FilmPreview(photo, square, mask)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
         }
-    }
 
     private companion object {
         /** About the preview's size on screen. */

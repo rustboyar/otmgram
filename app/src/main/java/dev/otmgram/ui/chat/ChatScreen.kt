@@ -258,7 +258,26 @@ fun ChatScreen(
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), viewModel.outgoing::pickFiles)
-    val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKED_MEDIA), viewModel.outgoing::pickMedia)
+    val outgoing = viewModel.outgoing
+    val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKED_MEDIA), outgoing::pickMedia)
+    val pickOne = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val pending = outgoing.draft
+        if (pending?.replace != null) pending.replaceWith(uri) else if (uri != null) outgoing.pickMedia(listOf(uri))
+    }
+    val single = { pickOne.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+    val gallery: () -> Unit = {
+        val remaining = MAX_PICKED_MEDIA - outgoing.media.size
+        if (remaining == 1) {
+            single()
+        } else if (remaining > 1) {
+            val request = PickVisualMediaRequest.Builder()
+                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                .setMaxItems(remaining)
+                .setOrderedSelection(true)
+                .build()
+            pickMedia.launch(request)
+        }
+    }
     // A refused permission says what it's for, with the way to the settings where it can be
     // allowed again: after two refusals, Android no longer asks.
     val scope = rememberCoroutineScope()
@@ -287,6 +306,10 @@ fun ChatScreen(
     }
     val requestMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) viewModel.startVoice() else refused(R.string.permission_microphone)
+    }
+    val recordVoice: () -> Unit = {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (granted) viewModel.startVoice() else requestMicrophone.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     Box(modifier.fillMaxSize().paper()) {
@@ -495,13 +518,11 @@ fun ChatScreen(
                     stickers = viewModel.stickers,
                     hasDraft = { viewModel.composer.text.isNotEmpty() },
                     onSendSticker = viewModel::sendSticker,
-                    onGallery = { pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                    onGallery = gallery,
+                    openGallerySheet = if (supportsPhotoSheet()) outgoing::openGallery else null,
                     onFile = { pickFiles.launch(arrayOf("*/*")) },
                     onLocation = { choosingLocation = true },
-                    onVoice = {
-                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                        if (granted) viewModel.startVoice() else requestMicrophone.launch(Manifest.permission.RECORD_AUDIO)
-                    },
+                    onVoice = recordVoice,
                 ) { focus, onStickers, onAttach ->
                     InputBar(
                         readText = { viewModel.composer.text },
@@ -567,19 +588,22 @@ fun ChatScreen(
             onDismiss = { choosingLocation = false },
         )
     }
-    val outgoing = viewModel.outgoing
     if (outgoing.files.isNotEmpty()) {
         FilesPreviewScreen(outgoing.files, title, outgoing.initialCaption(viewModel.composer.initialCaption), onSend = viewModel::sendFiles, onDismiss = outgoing::cancelFiles)
     }
-    if (outgoing.media.isNotEmpty()) {
+    outgoing.draft?.let { draft ->
         val quality by viewModel.sendQuality.collectAsStateWithLifecycle()
         MediaPreviewScreen(
-            outgoing.media, title, quality, outgoing.sizes,
+            draft, title, quality, outgoing.sizes,
             initialCaption = outgoing.initialCaption(viewModel.composer.initialCaption),
             onSend = viewModel::sendMedia, onDismiss = outgoing::cancelMedia,
             films = viewModel.films,
-            onEdited = outgoing::pickMedia,
             lastFilm = viewModel.lastFilm.collectAsStateWithLifecycle().value,
+            onAdd = gallery,
+            onReplace = single,
+            onFile = { pickFiles.launch(arrayOf("*/*")) },
+            onLocation = { choosingLocation = true },
+            onVoice = recordVoice,
         )
     }
     viewModel.menu?.let { menu ->
@@ -757,4 +781,3 @@ internal suspend fun LazyListState.glideTo(index: Int, offset: Int = 0) {
 
 /** Room above the "new since you left" line when opening there. */
 private val OPEN_AT_TOP_MARGIN = 24.dp
-private const val MAX_PICKED_MEDIA = 10
