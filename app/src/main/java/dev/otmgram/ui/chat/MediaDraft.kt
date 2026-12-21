@@ -88,6 +88,13 @@ internal class MediaDraft<T : Any>(
         onItemsChanged(list)
     }
 
+    /** Reopen a failed send without offering to resend accepted items or their caption. */
+    fun retryUnsent(accepted: Set<Int>, originalCaption: String) {
+        caption = if (0 in accepted) "" else caption ?: originalCaption
+        if (accepted.isNotEmpty()) removed = null
+        update(items.filterIndexed { index, _ -> index !in accepted })
+    }
+
     fun markUnavailable(item: T, failed: Boolean) {
         if (item in items) unavailable = if (failed) unavailable + item else unavailable - item
     }

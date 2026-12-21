@@ -269,16 +269,21 @@ class ChatSession internal constructor(
      * Sends media; several photos and videos go as one album (up to 10, Telegram's limit).
      * GIFs can't be in an album: they go on their own.
      */
-    suspend fun sendMedia(contents: List<TdApi.InputMessageContent>, replyToMessageId: Long? = null) {
+    suspend fun sendMedia(contents: List<TdApi.InputMessageContent>, replyToMessageId: Long? = null, accepted: (Int) -> Unit = {}) {
         val reply = replyToMessageId?.let { TdApi.InputMessageReplyToMessage(it, null, 0, "") }
-        val (alone, together) = contents.partition { it is TdApi.InputMessageAnimation }
-        alone.forEach { send(it, replyToMessageId) }
+        // Preserve the original positions. A later request can fail after earlier ones were accepted.
+        val (alone, together) = contents.indices.partition { contents[it] is TdApi.InputMessageAnimation }
+        for (index in alone) {
+            send(contents[index], replyToMessageId)
+            accepted(index)
+        }
         for (album in together.chunked(ALBUM_SIZE)) {
             if (album.size == 1) {
-                send(album.single(), replyToMessageId)
+                send(contents[album.single()], replyToMessageId)
             } else {
-                td.send(TdApi.SendMessageAlbum(chatId, null, reply, null, album.toTypedArray()))
+                td.send(TdApi.SendMessageAlbum(chatId, null, reply, null, album.map(contents::get).toTypedArray()))
             }
+            album.forEach(accepted)
         }
     }
 

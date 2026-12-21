@@ -430,6 +430,19 @@ class ChatSessionTest {
     }
 
     @Test
+    fun `a refused album reports only the separate GIF already accepted`() = runTest {
+        td.on<TdApi.SendMessage> { message(1) }
+        td.on<TdApi.SendMessageAlbum> { error("album refused") }
+        val session = open()
+        val accepted = mutableListOf<Int>()
+        val result = runCatching {
+            session.sendMedia(listOf(TdApi.InputMessagePhoto(), TdApi.InputMessageAnimation(), TdApi.InputMessagePhoto())) { accepted += it }
+        }
+        assertEquals("album refused", result.exceptionOrNull()?.message)
+        assertEquals(listOf(1), accepted)
+    }
+
+    @Test
     fun `albums are sent ten at a time`() = runTest {
         td.on<TdApi.SendMessageAlbum> { messages() }
         td.on<TdApi.SendMessage> { message(1) }

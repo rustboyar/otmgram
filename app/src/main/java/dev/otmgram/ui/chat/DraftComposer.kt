@@ -12,8 +12,10 @@ import org.drinkless.tdlib.TdApi
 class AttachmentCaption(
     val text: TdApi.FormattedText,
     val replyTo: Long? = null,
-    val restore: () -> Unit = {},
-)
+    private val onRestore: (includeCaption: Boolean) -> Unit = {},
+) {
+    fun restore(includeCaption: Boolean = true) = onRestore(includeCaption)
+}
 
 /**
  * The input bar: what's typed, and whether it goes as a new message, a reply or an edit.
@@ -43,18 +45,16 @@ class DraftComposer(
     private var draftBeforeEdit = ""
     private var replyBeforeEdit: Composer.Reply? = null
 
-    /**
-     * The reply of Telegram's draft while its message isn't loaded: [replyTo] shows it once it
-     * is. Until then it stays in the draft, rather than being saved away as if cancelled.
-     */
-    var pendingReplyId: Long? = null
-        private set
+    /** Sending and cancelling a reply work while the preview loads. */
+    val pendingReplyId: Long? get() = (mode as? Composer.Reply)?.takeIf { it.message == null }?.messageId
 
     /** The draft as Telegram has it (text, reply), so only changes are saved. */
     private var savedDraft: Pair<String, Long?> = "" to null
 
     /** People mentioned by name in what's typed, linked to them when it's sent. */
     private val named = mutableListOf<NamedMention>()
+    private val editMentions = mutableListOf<NamedMention>()
+    private val activeMentions get() = if (mode is Composer.Edit) editMentions else named
 
     fun type(value: String) {
         text = value
@@ -74,31 +74,26 @@ class DraftComposer(
         // The same text, kept across the process being recreated, is still that draft.
         if (text.isEmpty()) type(draftText) else if (text.trim() != draftText) return
         if (replyId == null || mode != Composer.New) return
-        val message = find(replyId)
-        if (message != null) mode = Composer.Reply(message) else pendingReplyId = replyId
+        mode = Composer.Reply(replyId, find(replyId))
     }
 
-    /** The message of [pendingReplyId], now loaded: the draft replies to it again. */
+    /** A late preview may fill in the original reply, never replace a new one. */
     fun replyTo(message: MessageItem) {
-        if (pendingReplyId != message.id) return
-        pendingReplyId = null
-        when {
-            mode == Composer.New && text.isNotBlank() -> mode = Composer.Reply(message)
-            mode is Composer.Edit && replyBeforeEdit == null && draftBeforeEdit.isNotBlank() -> replyBeforeEdit = Composer.Reply(message)
-        }
+        if (pendingReplyId == message.id) mode = Composer.Reply(message)
+        if (replyBeforeEdit?.messageId == message.id) replyBeforeEdit = Composer.Reply(message)
     }
 
     /** Puts [candidate] in place of the "@…" being typed. */
     fun mention(candidate: MentionCandidate) {
         type(insertMention(text, candidate))
-        if (candidate.username == null) named += NamedMention(candidate.userId, candidate.name)
+        if (candidate.username == null) activeMentions += NamedMention(candidate.userId, candidate.name)
     }
 
     /** Saves what's typed as the chat's draft on Telegram, if it changed; on leaving the chat. */
     fun save() {
         val draftText = (if (mode is Composer.Edit) draftBeforeEdit else text).trim()
         val reply = if (mode is Composer.Edit) replyBeforeEdit else mode as? Composer.Reply
-        val replyId = (reply?.message?.id ?: pendingReplyId)?.takeIf { draftText.isNotEmpty() }
+        val replyId = reply?.messageId?.takeIf { draftText.isNotEmpty() }
         if (draftText to replyId == savedDraft) return
         savedDraft = draftText to replyId
         val draft = draftText.takeIf { it.isNotEmpty() }?.let {
@@ -121,15 +116,15 @@ class DraftComposer(
         val removingCaption = mode is Composer.Edit && mode.message.media != null
         if (text.isBlank() && !removingCaption) return
         if (sendAt != null && mode is Composer.Edit) return
+        val mentions = activeMentions.toList()
+        val content = formatted(text.trim(), mentions)
+        activeMentions.clear()
         // After an edit, the draft set aside for it is back, replying as it was.
         val after = if (mode is Composer.Edit) replyBeforeEdit ?: Composer.New else Composer.New
         this.mode = after
         type(if (mode is Composer.Edit) draftBeforeEdit else "")
-        if (mode is Composer.Edit) replyBeforeEdit = null else pendingReplyId = null
+        if (mode is Composer.Edit) replyBeforeEdit = null
         val left = this.text
-        val content = formatted(text.trim())
-        val mentions = named.toList()
-        named.clear()
         // Sending clears the draft on Telegram.
         if (mode !is Composer.Edit) savedDraft = "" to null
         scope.launch {
@@ -148,7 +143,7 @@ class DraftComposer(
                     }
                     this@DraftComposer.mode = mode
                     type(text)
-                    named += mentions
+                    activeMentions += mentions
                 }
                 onError(e)
             }
@@ -166,7 +161,6 @@ class DraftComposer(
         val mentions = named.toList()
         val message = formatted(content)
         mode = Composer.New
-        pendingReplyId = null
         // Removing the suggested caption leaves the unsent text in the composer.
         if (content.isNotEmpty()) {
             type("")
@@ -174,19 +168,21 @@ class DraftComposer(
         }
         val left = text
         save()
-        return AttachmentCaption(message, reply?.message?.id) {
+        return AttachmentCaption(message, reply?.messageId) { includeCaption ->
             if (mode == Composer.New && text == left) {
                 mode = reply ?: Composer.New
-                type(caption.ifBlank { draft })
-                named.clear()
-                named += mentions
+                if (includeCaption) {
+                    type(caption.ifBlank { draft })
+                    named.clear()
+                    named += mentions
+                }
                 save()
             }
         }
     }
 
     /** A non-text send uses the reply once, leaving any typed text, mentions or edit in place. */
-    val replyId: Long? get() = (mode as? Composer.Reply)?.message?.id
+    val replyId: Long? get() = (mode as? Composer.Reply)?.messageId
 
     fun sentReply(id: Long) {
         if (replyId == id) mode = Composer.New
@@ -198,7 +194,7 @@ class DraftComposer(
         if (reply != null) mode = Composer.New
         scope.launch {
             try {
-                send(reply?.message?.id)
+                send(reply?.messageId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -212,7 +208,6 @@ class DraftComposer(
     fun reply(message: MessageItem) {
         val wasEditing = mode is Composer.Edit
         mode = Composer.Reply(message)
-        pendingReplyId = null
         if (wasEditing) {
             replyBeforeEdit = null
             type(draftBeforeEdit)
@@ -224,6 +219,7 @@ class DraftComposer(
             draftBeforeEdit = text
             replyBeforeEdit = mode as? Composer.Reply
         }
+        editMentions.clear()
         mode = Composer.Edit(message)
         text = message.text
     }
@@ -233,8 +229,8 @@ class DraftComposer(
         val wasEditing = mode is Composer.Edit
         mode = if (wasEditing) replyBeforeEdit ?: Composer.New else Composer.New
         replyBeforeEdit = null
-        if (wasEditing) type(draftBeforeEdit) else pendingReplyId = null
+        if (wasEditing) type(draftBeforeEdit)
     }
 
-    private fun formatted(text: String) = TdApi.FormattedText(text, mentionEntities(text, named))
+    private fun formatted(text: String, mentions: List<NamedMention> = named) = TdApi.FormattedText(text, mentionEntities(text, mentions))
 }

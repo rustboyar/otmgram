@@ -48,6 +48,18 @@ class EditedTextTest {
     }
 
     @Test
+    fun `replacing a link or mention must not carry the old target onto new text`() {
+        val old = TdApi.TextEntity(3, 3, TdApi.TextEntityTypeMentionName(7))
+        val next = TdApi.TextEntity(3, 3, TdApi.TextEntityTypeMentionName(8))
+        val result = carryFormatting(text("hi Lea", old), text("hi Tom", next))
+        assertEquals(8L, (result.entities.single().type as TdApi.TextEntityTypeMentionName).userId)
+        val sameName = carryFormatting(text("hi Lea", old), text("hi Lea", next))
+        assertEquals(8L, (sameName.entities.single().type as TdApi.TextEntityTypeMentionName).userId)
+        assertEquals(emptyList<Any>(), carried(text("go now", link(3, 3)), "go out"))
+        assertEquals(emptyList<Any>(), carried(text("hi Lea", old), "hi Leo"))
+    }
+
+    @Test
     fun `a custom emoji survives a change elsewhere, never half of one`() {
         val emoji = TdApi.TextEntity(3, 2, TdApi.TextEntityTypeCustomEmoji(5))
         val original = text("hi \uD83D\uDE00 there", emoji)

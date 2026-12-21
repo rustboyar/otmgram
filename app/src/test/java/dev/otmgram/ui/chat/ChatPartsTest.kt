@@ -252,7 +252,7 @@ class ChatPartsTest {
                 TdApi.InputMessageText()
             },
             prepareFile = { _, _ -> TdApi.InputMessageText() },
-            send = { items, reply ->
+            send = { items, reply, _ ->
                 assertEquals(7L, reply)
                 sent += items.size
             },
@@ -286,7 +286,7 @@ class ChatPartsTest {
     fun `a failed compression is reported and stops preparing`() = runTest {
         val errors = mutableListOf<Exception>()
         val queue = OutgoingQueue<String>(
-            backgroundScope, backgroundScope, { SizeEstimate(0, 0, 0) }, { _, _, _, _ -> error("decoder failed") }, { _, _ -> TdApi.InputMessageText() }, { _, _ -> }, { errors += it },
+            backgroundScope, backgroundScope, { SizeEstimate(0, 0, 0) }, { _, _, _, _ -> error("decoder failed") }, { _, _ -> TdApi.InputMessageText() }, { _, _, _ -> }, { errors += it },
         )
         queue.pickMedia(listOf("a"))
         var restored = false
@@ -298,13 +298,39 @@ class ChatPartsTest {
     }
 
     @Test
+    fun `a retry keeps only unsent items and never repeats an accepted caption`() = runTest {
+        val queue = OutgoingQueue<String>(
+            backgroundScope, backgroundScope, { SizeEstimate(0, 0, 0) },
+            { _, _, _, _ -> TdApi.InputMessageText() }, { _, _ -> TdApi.InputMessageText() },
+            { _, _, accepted ->
+                accepted(2)
+                accepted(0)
+                error("last batch refused")
+            }, {},
+        )
+        queue.pickMedia(listOf("gif", "a", "gif2", "b"))
+        val draft = checkNotNull(queue.draft)
+        draft.show("a")
+        draft.start(PhotoTool.Crop)
+        draft.session!!.change(draft.current.rotate())
+        draft.finish(true, draft.items)
+        var restoredText: Boolean? = null
+        queue.sendMedia(AttachmentCaption(TdApi.FormattedText("first", emptyArray())) { restoredText = it }, SendQuality.HD)
+        runCurrent()
+        assertEquals(listOf("a", "b"), queue.media)
+        assertEquals("", queue.draft!!.caption)
+        assertEquals(false, restoredText)
+        assertEquals(1, queue.draft!!.current.turns)
+    }
+
+    @Test
     fun `a failed send brings the selection back with its order, edits and caption`() = runTest {
         var refuse = true
         var sent = 0
         val queue = OutgoingQueue<String>(
             backgroundScope, backgroundScope, { SizeEstimate(0, 0, 0) },
             { item, _, _, _ -> if (refuse && item == "b") error("unreadable") else TdApi.InputMessageText() },
-            { _, _ -> TdApi.InputMessageText() }, { items, _ -> sent += items.size }, {},
+            { _, _ -> TdApi.InputMessageText() }, { items, _, _ -> sent += items.size }, {},
         )
         queue.pickMedia(listOf("a", "b"))
         val draft = checkNotNull(queue.draft)

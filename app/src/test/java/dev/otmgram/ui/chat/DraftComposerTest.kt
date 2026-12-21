@@ -251,7 +251,7 @@ class DraftComposerTest {
     fun `a draft's reply waits for its message instead of being saved away`() = runTest {
         val composer = composer()
         composer.restore(telegramDraft("from the phone", replyTo = 7)) { null }
-        assertEquals(Composer.New, composer.mode)
+        assertEquals(Composer.Reply(7), composer.mode)
         assertEquals(7L, composer.pendingReplyId)
         // Leaving before the message loads keeps Telegram's draft as it is.
         composer.save()
@@ -262,10 +262,55 @@ class DraftComposerTest {
 
         val replied = item(7, "question")
         composer.replyTo(item(8, "another"))
-        assertEquals(Composer.New, composer.mode)
+        assertEquals(Composer.Reply(7), composer.mode)
         composer.replyTo(replied)
         assertEquals(Composer.Reply(replied), composer.mode)
         assertNull(composer.pendingReplyId)
+    }
+
+    @Test
+    fun `a name picked in a draft stays there and does not tag the same words in an edit`() = runTest {
+        val composer = composer()
+        composer.type("hi @le")
+        composer.mention(MentionCandidate(7, "Lea", null, null, null))
+        composer.edit(item(5, "old"))
+        composer.type("hello Lea")
+        composer.send()
+        runCurrent()
+        assertTrue(sentFormatted.single().entities.isEmpty())
+        composer.send()
+        runCurrent()
+        assertEquals(7L, (sentFormatted.last().entities.single().type as TdApi.TextEntityTypeMentionName).userId)
+    }
+
+    @Test
+    fun `a pending reply can be sent or cancelled before its preview loads`() = runTest {
+        val composer = composer()
+        composer.restore(telegramDraft("answer", replyTo = 7)) { null }
+        composer.send()
+        runCurrent()
+        assertEquals(Composer.Reply(7), sent.single().first)
+        composer.restore(telegramDraft("another", replyTo = 8)) { null }
+        composer.cancel()
+        composer.replyTo(item(8, "question"))
+        assertNull(composer.replyId)
+        assertEquals(Composer.New, composer.mode)
+    }
+
+    @Test
+    fun `sending before a restored reply loads uses its target for media and stickers`() = runTest {
+        val composer = composer()
+        composer.restore(telegramDraft("from the phone", replyTo = 7)) { null }
+        val caption = composer.takeCaption("from the phone")
+        assertEquals(7L, caption.replyTo)
+        caption.restore()
+        var target: Long? = null
+        composer.sendWithReply { target = it }
+        runCurrent()
+        assertEquals(7L, target)
+        assertNull(composer.replyId)
+        composer.replyTo(item(7, "question"))
+        assertEquals(Composer.New, composer.mode)
     }
 
     @Test

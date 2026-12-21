@@ -187,7 +187,7 @@ class ChatViewModel @Inject constructor(
         send = { mode, text, sendAt ->
             when (mode) {
                 Composer.New -> session.sendText(text, sendAt = sendAt)
-                is Composer.Reply -> session.sendText(text, replyToMessageId = mode.message.id, sendAt = sendAt)
+                is Composer.Reply -> session.sendText(text, replyToMessageId = mode.messageId, sendAt = sendAt)
                 is Composer.Edit -> {
                     // The field is plain text: the message keeps its bold, links and mentions where it's unchanged.
                     val original = session.message(mode.message.id)?.content?.formattedText()

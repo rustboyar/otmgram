@@ -87,7 +87,11 @@ data class MessageSender(val id: Long, val name: String, val photoFileId: Int?, 
 /** What the input bar does with the next send. */
 sealed interface Composer {
     data object New : Composer
-    data class Reply(val message: MessageItem) : Composer
+
+    /** The target is known even when Telegram is still loading its preview. */
+    data class Reply(val messageId: Long, val message: MessageItem? = null) : Composer {
+        constructor(message: MessageItem) : this(message.id, message)
+    }
     data class Edit(val message: MessageItem) : Composer
 }
 

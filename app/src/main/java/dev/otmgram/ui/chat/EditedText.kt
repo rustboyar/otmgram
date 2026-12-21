@@ -27,8 +27,10 @@ internal fun carryFormatting(original: TdApi.FormattedText, edited: TdApi.Format
         val (from, to) = when {
             end <= prefix -> start to end
             start >= oldEnd -> start + delta to end + delta
-            // An emoji stands for exactly its own characters.
-            entity.type is TdApi.TextEntityTypeCustomEmoji -> return@mapNotNull null
+            // Replaced text must not point at the previous contact, link or custom emoji.
+            entity.type is TdApi.TextEntityTypeCustomEmoji || entity.type is TdApi.TextEntityTypeMentionName ||
+                entity.type is TdApi.TextEntityTypeTextUrl -> return@mapNotNull null
+            start >= prefix && end <= oldEnd -> return@mapNotNull null
             start <= prefix && end >= oldEnd -> start to end + delta
             start < prefix -> start to prefix
             end > oldEnd -> newEnd to end + delta
@@ -36,8 +38,14 @@ internal fun carryFormatting(original: TdApi.FormattedText, edited: TdApi.Format
         }
         if (to > from) TdApi.TextEntity(from, to - from, entity.type) else null
     }
-    val typed = edited.entities.orEmpty().filter { added -> carried.none { it.offset == added.offset && it.type.javaClass == added.type.javaClass } }
-    return TdApi.FormattedText(new, (carried + typed).sortedBy { it.offset }.toTypedArray())
+    // A freshly picked mention takes precedence even if the two names are identical.
+    val typed = edited.entities.orEmpty()
+    val kept = carried.filterNot { previous ->
+        (previous.type is TdApi.TextEntityTypeMentionName || previous.type is TdApi.TextEntityTypeTextUrl) && typed.any {
+            it.type is TdApi.TextEntityTypeMentionName && it.offset < previous.offset + previous.length && previous.offset < it.offset + it.length
+        }
+    }
+    return TdApi.FormattedText(new, (kept + typed).sortedBy { it.offset }.toTypedArray())
 }
 
 /** The entities a client may set itself; the rest Telegram works out from the text. */

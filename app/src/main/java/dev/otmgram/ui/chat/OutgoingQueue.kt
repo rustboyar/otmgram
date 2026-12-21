@@ -26,7 +26,7 @@ class OutgoingQueue<T : Any>(
     private val estimate: suspend (List<T>) -> SizeEstimate,
     private val prepareMedia: suspend (item: T, caption: TdApi.FormattedText, quality: SendQuality, edits: PhotoEdits) -> TdApi.InputMessageContent?,
     private val prepareFile: suspend (item: T, caption: TdApi.FormattedText) -> TdApi.InputMessageContent,
-    private val send: suspend (List<TdApi.InputMessageContent>, replyTo: Long?) -> Unit,
+    private val send: suspend (List<TdApi.InputMessageContent>, replyTo: Long?, accepted: (Int) -> Unit) -> Unit,
     private val onError: (Exception) -> Unit,
 ) {
     /** Photos and videos waiting for a caption. */
@@ -103,25 +103,13 @@ class OutgoingQueue<T : Any>(
         preparing = true
         sendScope.launch {
             try {
-                sendItems(items, caption, onFailure = { reopen(selection, caption) }) { item, text ->
+                sendItems(items, caption, selection) { item, text ->
                     if (asFiles) prepareFile(item, text) else checkNotNull(prepareMedia(item, text, quality, edits[item] ?: PhotoEdits.None))
                 }
             } finally {
                 preparing = false
             }
         }
-    }
-
-    /**
-     * Nothing was sent: the selection comes back as it was, with its order, edits and caption,
-     * unless another one was started meanwhile.
-     */
-    private fun reopen(selection: MediaDraft<T>, caption: AttachmentCaption) {
-        caption.restore()
-        if (draft != null) return
-        if (selection.caption == null) selection.caption = caption.text.text
-        draft = selection
-        estimateSelection(selection.items)
     }
 
     fun sendFiles(caption: AttachmentCaption) {
@@ -134,17 +122,22 @@ class OutgoingQueue<T : Any>(
     private suspend fun sendItems(
         items: List<T>,
         caption: AttachmentCaption,
-        onFailure: () -> Unit = caption.restore,
-        prepare: suspend (T, TdApi.FormattedText) -> TdApi.InputMessageContent?,
+        selection: MediaDraft<T>? = null,
+        prepare: suspend (T, TdApi.FormattedText) -> TdApi.InputMessageContent,
     ) {
-        guarded(onFailure) {
-            val contents = mutableListOf<TdApi.InputMessageContent>()
-            for ((index, item) in items.withIndex()) {
-                preparingItem = index + 1
-                val text = if (contents.isEmpty()) caption.text else TdApi.FormattedText("", emptyArray())
-                prepare(item, text)?.let(contents::add)
+        val accepted = mutableSetOf<Int>()
+        guarded(onFailure = {
+            caption.restore(includeCaption = 0 !in accepted)
+            if (selection != null && draft == null && files.isEmpty()) {
+                draft = selection
+                selection.retryUnsent(accepted, caption.text.text)
             }
-            if (contents.isEmpty()) caption.restore() else send(contents, caption.replyTo)
+        }) {
+            val contents = items.mapIndexed { index, item ->
+                preparingItem = index + 1
+                prepare(item, if (index == 0) caption.text else TdApi.FormattedText("", emptyArray()))
+            }
+            if (contents.isEmpty()) caption.restore() else send(contents, caption.replyTo) { accepted += it }
         }
     }
 

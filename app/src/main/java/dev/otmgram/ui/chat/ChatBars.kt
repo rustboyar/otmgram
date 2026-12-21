@@ -202,11 +202,10 @@ internal fun InputBar(
         ) { mode ->
             val banner = when (mode) {
                 Composer.New -> null
-                is Composer.Reply -> Triple(
-                    OtmIcons.Reply,
-                    stringResource(R.string.reply_to, mode.message.sender?.name?.takeIf { it.isNotEmpty() } ?: if (mode.message.isOutgoing) stringResource(R.string.reply_to_yourself) else chatTitle),
-                    mode.message.previewText.ifEmpty { mode.message.media?.label().orEmpty() },
-                )
+                is Composer.Reply -> mode.message?.let { message ->
+                    val name = message.sender?.name?.takeIf { it.isNotEmpty() } ?: if (message.isOutgoing) stringResource(R.string.reply_to_yourself) else chatTitle
+                    Triple(OtmIcons.Reply, stringResource(R.string.reply_to, name), message.previewText.ifEmpty { message.media?.label().orEmpty() })
+                } ?: Triple(OtmIcons.Reply, stringResource(R.string.action_reply), chatTitle)
                 is Composer.Edit -> Triple(OtmIcons.Edit, stringResource(R.string.edit_message), mode.message.text)
             }
             banner?.let { (icon, label, quote) ->
