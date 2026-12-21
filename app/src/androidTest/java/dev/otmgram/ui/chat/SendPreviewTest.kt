@@ -38,6 +38,13 @@ class SendPreviewTest {
     @get:Rule
     val compose = createComposeRule()
 
+    // Physical taps must use the final bounds. The system keyboard can move a button
+    // after Compose itself has gone idle, both when it opens and when it closes.
+    private fun tapAfterTyping(tag: String) {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(500L, 5000L)
+        compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled().performClick()
+    }
+
     @Test
     fun editedAlbumKeepsOrderAndCaptionThroughReview() {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
@@ -77,7 +84,7 @@ class SendPreviewTest {
             tap("applyTool")
             open("Text")
             compose.onNodeWithTag("photoText").performTextInput("Lake")
-            tap("placeText")
+            tapAfterTyping("placeText")
             tap("applyTool")
             // The system keyboard can still be closing after Compose has gone idle.
             compose.waitUntil(5000L) {
@@ -101,7 +108,7 @@ class SendPreviewTest {
             tap("albumDone")
             val caption = "Morning walk\nBy the lake"
             compose.onNodeWithTag("caption").assertTextContains("Morning").performTextReplacement(caption)
-            compose.onNodeWithTag("sendMedia").assertIsEnabled().performClick()
+            tapAfterTyping("sendMedia")
             compose.runOnIdle { assertEquals(Triple(caption, SendQuality.SD, false), sent) }
             assertEquals(sources.reversed(), draft.items)
             assertTrue(sources.all { draft.edits[it]?.film == FilmLook.Stock.Portra400 })
@@ -141,7 +148,7 @@ class SendPreviewTest {
         compose.onNodeWithTag("confirmMediaAction").performClick()
         compose.onNodeWithTag("fileCaption").assertTextContains("Draft").performTextReplacement("Send me")
         assertNull(sent)
-        compose.onNodeWithTag("sendFiles").performClick()
-        assertEquals("Send me", sent)
+        tapAfterTyping("sendFiles")
+        compose.runOnIdle { assertEquals("Send me", sent) }
     }
 }
