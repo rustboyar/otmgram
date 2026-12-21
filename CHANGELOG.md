@@ -5,6 +5,8 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+## 0.9.5 - 2026-12-22
+
 ### Changed
 - The photo stays in place when you open Crop, Draw, Text or Film. Use the back arrow to cancel, or tap Crop or Apply to keep the edit.
 - Film filters fit in one horizontal row. Scroll or tap the arrows to browse them.
