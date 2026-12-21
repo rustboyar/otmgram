@@ -46,7 +46,10 @@
     <string name="media_redo">Redo</string>
     <string name="media_crop">Crop</string>
     <string name="media_free">Free</string>
-    <string name="media_crop_hint">Drag the corners to resize or tap to center the frame</string>
+    <string name="media_apply">Apply</string>
+    <string name="media_text_input">Add text</string>
+    <string name="media_previous_films">Previous filters</string>
+    <string name="media_next_films">Next filters</string>
     <string name="media_pen">Pen</string>
     <string name="media_eraser">Eraser</string>
     <string name="media_width">Stroke width</string>

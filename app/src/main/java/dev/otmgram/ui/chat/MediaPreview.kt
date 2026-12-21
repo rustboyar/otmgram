@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.otmgram.R
 import dev.otmgram.core.media.FilmLook
 import dev.otmgram.data.FilmPreviews
@@ -146,7 +148,10 @@ internal fun MediaPreviewScreen(
         if (draft.unavailable.isNotEmpty() && (draft.page != MediaPage.Preview || draft.active !in draft.unavailable)) {
             MediaNote(stringResource(R.string.media_bad_item))
         }
-        CaptionBar(caption, { draft.caption = it }, draft.items.size, ready, { send(false) })
+        CaptionBar(
+            caption, { draft.caption = it }, draft.items.size, ready, { send(false) },
+            compact = draft.page == MediaPage.Preview && !WindowInsets.isImeVisible,
+        )
     }
 
     val galleryState = rememberSaveableStateHolder()
@@ -166,20 +171,24 @@ internal fun MediaPreviewScreen(
         FullScreenDialog(::back, dark = dark) {
             OtmgramTheme(dark) {
                 val background = if (album) Otm.Paper else Otm.Night
-                val captioning = WindowInsets.isImeVisible && draft.session == null
+                val keyboardVisible = WindowInsets.isImeVisible
+                val captioning = keyboardVisible && draft.session == null
                 val window = LocalWindowInfo.current.containerSize
                 val tight = with(LocalDensity.current) { window.height.toDp() < 580.dp }
                 val landscape = window.width > window.height && with(LocalDensity.current) { window.width.toDp() >= 560.dp }
                 val session = draft.session
                 Column(Modifier.fillMaxSize().background(background).safeDrawingPadding().then(DialogTags)) {
-                    if (session != null) {
-                        EditorHeader(session, onCancel = { draft.finish(false, photos) }, onDone = { draft.finish(true, photos) })
-                    } else if (!captioning || !tight) {
-                        MediaHeader(draft, chatTitle, quality, ::back, { showQuality = true }, ::add, ::replace, { confirmFiles = true })
+                    if (!keyboardVisible || !tight) {
+                        if (session != null) {
+                            EditorHeader(session, onCancel = { draft.finish(false, photos) }, onDone = { draft.finish(true, photos) })
+                        } else {
+                            MediaHeader(draft, chatTitle, quality, ::back, { showQuality = true }, ::add, ::replace, { confirmFiles = true })
+                        }
                     }
                     if (!captioning && draft.limitReached) MediaNote(stringResource(R.string.media_limit))
-                    if (animated && session == null && !captioning) MediaNote(stringResource(R.string.media_gif_separate))
+                    if (animated && !captioning) MediaNote(stringResource(R.string.media_gif_separate))
                     val item = draft.active
+                    val panelCaption = !album && item != null && item in types
                     if (album && !captioning) {
                         AlbumPanel(draft, ::add, landscape, Modifier.weight(1f))
                     } else if (item != null && item !in types) {
@@ -189,8 +198,9 @@ internal fun MediaPreviewScreen(
                     } else if (item != null) {
                         key(item) {
                             PhotoPanel(
-                                item, draft, item in photos, films, lastFilm, photos.size, captioning, tight, landscape, ::add,
-                                Modifier.weight(1f),
+                                item, draft, item in photos, films, lastFilm, photos.size, keyboardVisible, tight, landscape, ::add,
+                                caption = if (panelCaption) captionBar else null,
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     } else {
@@ -199,13 +209,8 @@ internal fun MediaPreviewScreen(
                         }
                     }
                     if (session == null) {
-                        if (!captioning) draft.removed?.let {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(stringResource(R.string.media_removed), style = OtmType.Body, color = Otm.Ink, modifier = Modifier.weight(1f))
-                                TextAction(stringResource(R.string.media_undo), draft::undoRemoval, Modifier.testTag("undoRemoval"))
-                            }
-                        }
-                        if (draft.items.isNotEmpty()) captionBar()
+                        if (!panelCaption && !captioning && draft.removed != null) RemovalNotice(draft, Modifier.fillMaxWidth())
+                        if (!panelCaption && draft.items.isNotEmpty()) captionBar()
                     }
                 }
             }
@@ -229,12 +234,22 @@ internal fun MediaPreviewScreen(
             text = if (files) stringResource(R.string.media_files_hint) else null,
             onDismiss = dismiss,
             confirm = {
-                TextAction(stringResource(if (files) R.string.send else R.string.media_discard_action), {
-                    if (files) {
+                if (files) {
+                    TextAction(stringResource(R.string.send), {
                         confirmFiles = false
                         send(true)
-                    } else onDismiss()
-                }, Modifier.testTag("confirmMediaAction"))
+                    }, Modifier.testTag("confirmMediaAction"))
+                } else {
+                    Row(
+                        Modifier.heightIn(min = 48.dp).clip(CircleShape).background(Otm.ErrorSoft)
+                            .clickable(role = Role.Button, onClick = onDismiss).testTag("confirmMediaAction")
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(OtmIcons.Trash, null, Modifier.size(18.dp), tint = Otm.Error)
+                        Text(stringResource(R.string.media_discard_action), style = OtmType.Button.copy(fontSize = 15.sp), color = Otm.Error)
+                    }
+                }
             },
         )
     }
@@ -243,6 +258,26 @@ internal fun MediaPreviewScreen(
 @Composable
 internal fun MediaNote(message: String) {
     Text(message, style = OtmType.Secondary, color = Otm.InkSoft, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+}
+
+@Composable
+internal fun RemovalNotice(draft: MediaDraft<Uri>, modifier: Modifier = Modifier) {
+    Row(modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.media_removed), style = OtmType.Body, color = Otm.Ink, modifier = Modifier.weight(1f, fill = false))
+        TextAction(stringResource(R.string.media_undo), draft::undoRemoval, Modifier.testTag("undoRemoval"))
+    }
+}
+
+@Composable
+internal fun PreviewTopBar(onBack: () -> Unit, backTag: String, backLabel: String, content: @Composable RowScope.() -> Unit) {
+    val titleHeight = with(LocalDensity.current) { OtmType.Name.lineHeight.toDp() + OtmType.Secondary.lineHeight.toDp() }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = maxOf(52.dp, titleHeight)).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconBtn(OtmIcons.Back, backLabel, onBack, tag = backTag, size = 48.dp)
+        content()
+    }
 }
 
 @Composable
@@ -259,8 +294,7 @@ private fun MediaHeader(
     var menu by remember { mutableStateOf(false) }
     val n = draft.items.size
     val album = draft.page == MediaPage.Album
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconBtn(OtmIcons.Back, stringResource(R.string.back), back, tag = "cancelSend", size = 48.dp)
+    PreviewTopBar(back, "cancelSend", stringResource(R.string.back)) {
         Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
             Text(title, style = OtmType.Name, color = Otm.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (n > 0) Text(
@@ -300,11 +334,17 @@ private fun MediaHeader(
 }
 
 @Composable
-private fun CaptionBar(value: String, onChange: (String) -> Unit, count: Int, ready: Boolean, send: () -> Unit) {
+private fun CaptionBar(value: String, onChange: (String) -> Unit, count: Int, ready: Boolean, send: () -> Unit, compact: Boolean) {
+    // Change the visible lines without switching keyboards or flattening the caption.
+    val lines = when {
+        compact -> 1
+        LocalWindowInfo.current.containerSize.run { width > height } -> 2
+        else -> 3
+    }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PillField(
             value, onChange, Modifier.weight(1f).testTag("caption"), stringResource(R.string.caption),
-            maxLines = if (LocalWindowInfo.current.containerSize.run { width > height }) 2 else 3, keyboardOptions = ProseKeyboard, bordered = true,
+            maxLines = lines, singleLine = false, keyboardOptions = ProseKeyboard, bordered = true,
         )
         Box {
             IconBtn(

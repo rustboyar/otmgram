@@ -7,29 +7,37 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +72,7 @@ import dev.otmgram.ui.theme.PillField
 import dev.otmgram.ui.theme.ProseKeyboard
 import dev.otmgram.ui.theme.paper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -73,51 +82,60 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun FilmStrip(preview: FilmPreview, film: FilmLook.Stock?, lastFilm: FilmLook.Stock?, onPick: (FilmLook.Stock?) -> Unit) {
     val order = remember(lastFilm) { listOf<FilmLook.Stock?>(null) + listOfNotNull(lastFilm) + FilmLook.Stock.entries.filter { it != lastFilm } }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth().testTag("filmStrip"),
-            horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
-            maxItemsInEachRow = 4,
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    fun page(direction: Int) {
+        scope.launch { scroll.animateScrollBy(direction * scroll.viewportSize * .8f) }
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(
+            Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
         ) {
-            order.forEach { stock ->
-                val thumbnail by produceState<ImageBitmap?>(null, preview, stock) { value = preview.thumbnail(stock).asImageBitmap() }
-                val selected = stock == film
-                Column(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .selectable(selected = selected, role = Role.RadioButton) { onPick(stock) }
-                        .testTag("film-${stock?.name ?: "None"}"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Box(
-                        Modifier
-                            .size(56.dp)
-                            .then(if (selected) Modifier.border(2.dp, Otm.Slate, RoundedCornerShape(12.dp)).padding(3.dp) else Modifier)
-                            .clip(RoundedCornerShape(if (selected) 9.dp else 12.dp))
-                            .background(Otm.Haze),
+            IconBtn(
+                OtmIcons.Earlier, stringResource(R.string.media_previous_films), { page(-1) },
+                enabled = scroll.canScrollBackward, tag = "previousFilms", size = 48.dp,
+            )
+            Row(
+                Modifier.weight(1f, fill = false).horizontalScroll(scroll).testTag("filmStrip"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (stock in order) {
+                    val thumbnail by produceState<ImageBitmap?>(null, preview, stock) { value = preview.thumbnail(stock).asImageBitmap() }
+                    val selected = stock == film
+                    val focus = remember { BringIntoViewRequester() }
+                    LaunchedEffect(selected) { if (selected) focus.bringIntoView() }
+                    Column(
+                        Modifier.widthIn(min = 60.dp).bringIntoViewRequester(focus).clip(RoundedCornerShape(12.dp))
+                            .selectable(selected = selected, role = Role.RadioButton) { onPick(stock) }
+                            .testTag("film-${stock?.name ?: "None"}"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        thumbnail?.let { Image(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
+                        Box(
+                            Modifier.size(56.dp)
+                                .then(if (selected) Modifier.border(2.dp, Otm.Slate, RoundedCornerShape(12.dp)).padding(3.dp) else Modifier)
+                                .clip(RoundedCornerShape(if (selected) 9.dp else 12.dp))
+                                .background(Otm.Haze),
+                        ) {
+                            thumbnail?.let { Image(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
+                        }
+                        Text(stringResource(filmName(stock)), style = OtmType.Secondary, color = if (selected) Otm.Slate else Otm.Ink)
                     }
-                    Text(
-                        stringResource(filmName(stock)),
-                        style = OtmType.Time.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
-                        color = if (selected) Otm.SlateDeep else Otm.InkSoft,
-                    )
                 }
             }
+            IconBtn(
+                OtmIcons.Later, stringResource(R.string.media_next_films), { page(1) },
+                enabled = scroll.canScrollForward, tag = "nextFilms", size = 48.dp,
+            )
         }
         val uriHandler = LocalUriHandler.current
-        Text(
-            stringResource(R.string.film_credit),
-            style = OtmType.Time,
-            color = Otm.InkFaint,
-            modifier = Modifier
-                .padding(start = 2.dp)
-                .clickable(role = Role.Button) { uriHandler.openUri(TUNGSTEN_URL) }
-                .testTag("filmCredit"),
-        )
+        Box(
+            Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { uriHandler.openUri(TUNGSTEN_URL) }.testTag("filmCredit"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(stringResource(R.string.film_credit), style = OtmType.Secondary, color = Otm.InkSoft)
+        }
     }
 }
 
@@ -216,16 +234,15 @@ private fun SendPreview(
     var caption by rememberSaveable { mutableStateOf(initialCaption) }
     FullScreenDialog(onDismiss) {
         Column(modifier.fillMaxSize().paper().systemBarsPadding().imePadding().then(DialogTags)) {
-            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconBtn(OtmIcons.Close, stringResource(R.string.cancel), onDismiss, tag = "cancelSend")
-                Column(Modifier.padding(start = 6.dp)) {
-                    Text(title, style = OtmType.BarTitle, color = Otm.Ink)
-                    Text(stringResource(R.string.send_to, chatTitle), style = OtmType.Secondary, color = Otm.InkSoft)
+            PreviewTopBar(onDismiss, "cancelSend", stringResource(R.string.back)) {
+                Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                    Text(title, style = OtmType.Name, color = Otm.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.send_to, chatTitle), style = OtmType.Secondary, color = Otm.InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = body)
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -238,7 +255,7 @@ private fun SendPreview(
                     keyboardOptions = ProseKeyboard,
                     modifier = Modifier.weight(1f).testTag(captionTag),
                 )
-                IconBtn(OtmIcons.Send, stringResource(R.string.send), { onSend(caption) }, tint = Otm.OnSlate, background = Otm.Slate, tag = sendTag)
+                IconBtn(OtmIcons.Send, stringResource(R.string.send), { onSend(caption) }, tint = Otm.OnSlate, background = Otm.Slate, size = 48.dp, iconSize = 25.dp, tag = sendTag)
             }
         }
     }

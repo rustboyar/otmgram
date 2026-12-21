@@ -5,6 +5,11 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+### Changed
+- The photo stays in place when you open Crop, Draw, Text or Film. Use the back arrow to cancel, or tap Crop or Apply to keep the edit.
+- Film filters fit in one horizontal row. Scroll or tap the arrows to browse them.
+- Discard has a red trash icon and a tinted button to distinguish it from Cancel.
+
 ## 0.9.4 - 2026-12-21
 
 ### Changed

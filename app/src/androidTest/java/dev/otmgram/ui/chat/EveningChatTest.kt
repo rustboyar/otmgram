@@ -55,7 +55,9 @@ class EveningChatTest {
                 }
             }
             compose.waitUntil(5000L) { compose.onAllNodesWithTag("filmPhoto").fetchSemanticsNodes().isNotEmpty() }
+            val frame = compose.onNodeWithTag("filmPhoto").fetchSemanticsNode().boundsInWindow
             compose.onNodeWithTag("tool-Crop").performClick()
+            assertEquals(frame, compose.onNodeWithTag("filmPhoto").fetchSemanticsNode().boundsInWindow)
             compose.onNodeWithTag("rotatePhoto").performClick()
             compose.onNodeWithText("1:1").performClick()
             compose.onNodeWithTag("applyTool").performClick()

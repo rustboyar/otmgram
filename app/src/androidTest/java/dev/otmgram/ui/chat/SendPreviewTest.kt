@@ -3,6 +3,7 @@ package dev.otmgram.ui.chat
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -18,6 +20,7 @@ import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.otmgram.R
 import dev.otmgram.core.media.FilmLook
 import dev.otmgram.core.media.OutgoingFiles
 import dev.otmgram.data.FilmPreviews
@@ -57,18 +60,35 @@ class SendPreviewTest {
             }
             fun tap(name: String) = compose.onNodeWithTag(name).performClick()
             compose.waitUntil(5000L) { compose.onAllNodesWithTag("filmPhoto").fetchSemanticsNodes().isNotEmpty() }
-            tap("tool-Draw")
+            val frame = compose.onNodeWithTag("filmPhoto").fetchSemanticsNode().boundsInWindow
+            fun open(tool: String) {
+                tap("tool-$tool")
+                val action = if (tool == "Crop") R.string.media_crop else R.string.media_apply
+                compose.onNodeWithTag("applyTool").assertTextContains(ctx.getString(action))
+                assertEquals(frame, compose.onNodeWithTag("filmPhoto").fetchSemanticsNode().boundsInWindow)
+            }
+            open("Crop")
+            tap("cancelTool")
+            open("Draw")
             compose.onNodeWithTag("filmPhoto").performTouchInput { click(center) }
             tap("toolUndo")
             compose.onNodeWithTag("toolUndo").assertIsNotEnabled()
             tap("toolRedo")
             tap("applyTool")
-            tap("tool-Text")
+            open("Text")
             compose.onNodeWithTag("photoText").performTextInput("Lake")
             tap("placeText")
             tap("applyTool")
-            tap("tool-Film")
-            tap("film-Portra400")
+            // The system keyboard can still be closing after Compose has gone idle.
+            compose.waitUntil(5000L) {
+                compose.onAllNodesWithTag("tool-Film").fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onNodeWithTag("filmPhoto").fetchSemanticsNode().boundsInWindow == frame
+            }
+            open("Film")
+            val first = compose.onNodeWithTag("film-None").assertIsDisplayed().fetchSemanticsNode().boundsInWindow
+            val last = compose.onNodeWithTag("film-TriX400").performScrollTo().assertIsDisplayed().fetchSemanticsNode().boundsInWindow
+            assertEquals(first.top, last.top)
+            compose.onNodeWithTag("film-Portra400").performScrollTo().performClick()
             tap("compareFilm")
             tap("filmAll")
             tap("applyTool")
@@ -79,9 +99,10 @@ class SendPreviewTest {
             tap("removeItem")
             tap("undoRemoval")
             tap("albumDone")
-            compose.onNodeWithTag("caption").assertTextContains("Morning").performTextReplacement("Morning walk")
+            val caption = "Morning walk\nBy the lake"
+            compose.onNodeWithTag("caption").assertTextContains("Morning").performTextReplacement(caption)
             compose.onNodeWithTag("sendMedia").assertIsEnabled().performClick()
-            assertEquals(Triple("Morning walk", SendQuality.SD, false), sent)
+            compose.runOnIdle { assertEquals(Triple(caption, SendQuality.SD, false), sent) }
             assertEquals(sources.reversed(), draft.items)
             assertTrue(sources.all { draft.edits[it]?.film == FilmLook.Stock.Portra400 })
             assertEquals(1, draft.edits[sources.first()]?.ink?.size)

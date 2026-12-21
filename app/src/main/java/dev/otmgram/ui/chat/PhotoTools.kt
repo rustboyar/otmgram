@@ -16,7 +16,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,9 +48,12 @@ import dev.otmgram.core.media.PhotoLabel
 import dev.otmgram.data.FilmPreview
 import dev.otmgram.ui.theme.IconBtn
 import dev.otmgram.ui.theme.Otm
+import dev.otmgram.ui.theme.OtmField
 import dev.otmgram.ui.theme.OtmIcons
 import dev.otmgram.ui.theme.OtmSwitch
 import dev.otmgram.ui.theme.OtmType
+import dev.otmgram.ui.theme.PillHeight
+import dev.otmgram.ui.theme.PillShape
 import dev.otmgram.ui.theme.ProseKeyboard
 
 @Composable
@@ -62,14 +64,14 @@ internal fun ToolControls(session: EditSession, bitmap: Bitmap, preview: FilmPre
         PhotoTool.Draw -> DrawControls(session)
         PhotoTool.Text -> TextControls(session)
         PhotoTool.Film -> {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp)) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 FilmStrip(preview, edits.film, lastFilm, onPick = {
                     resetCompare()
                     session.change(edits.copy(film = it))
                 })
                 if (photoCount > 1) {
                     Row(
-                        Modifier.fillMaxWidth().toggleable(session.applyAll, role = Role.Switch) { session.applyAll = it }.testTag("filmAll"),
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp).toggleable(session.applyAll, role = Role.Switch) { session.applyAll = it }.testTag("filmAll"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(pluralStringResource(R.plurals.media_film_all, photoCount, photoCount), Modifier.weight(1f), color = Otm.Ink, style = OtmType.Body)
@@ -98,7 +100,6 @@ private fun RowScope.Option(label: String, selected: Boolean, click: () -> Unit)
 private fun CropControls(session: EditSession, aspect: Float) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         val edits = session.value
-        MediaNote(stringResource(R.string.media_crop_hint))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             Option(stringResource(R.string.media_free), session.ratio == null) { session.ratio = null }
             for ((ratio, label) in listOf(1f to "1:1", .8f to "4:5", (16f / 9f) to "16:9")) {
@@ -170,6 +171,7 @@ private fun TextControls(session: EditSession) {
     val label = current ?: PhotoLabel("", value.crop.at(.5f, .5f))
     fun update(next: PhotoLabel) = session.change(value.copy(label = next.takeIf { it.text.isNotBlank() }))
     var sizing by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
     if (session.typing) {
         val focus = remember { FocusRequester() }
         val manager = LocalFocusManager.current
@@ -177,21 +179,31 @@ private fun TextControls(session: EditSession) {
             manager.clearFocus()
             session.typing = false
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                label.text, { update(label.copy(text = it)) },
-                Modifier.weight(1f).focusRequester(focus).testTag("photoText"),
-                singleLine = true, placeholder = { Text(stringResource(R.string.photo_add_text)) },
-                keyboardOptions = ProseKeyboard.copy(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { finish() }),
-            )
-            IconBtn(OtmIcons.Check, stringResource(R.string.photo_apply), ::finish, size = 48.dp, tag = "placeText")
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OtmField(
+                    label.text, { update(label.copy(text = it)) },
+                    Modifier.weight(1f).focusRequester(focus).testTag("photoText"),
+                    placeholder = stringResource(R.string.media_text_input),
+                    shape = PillShape, height = PillHeight, textStyle = OtmType.Body,
+                    keyboardOptions = ProseKeyboard.copy(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { finish() }),
+                )
+                IconBtn(
+                    OtmIcons.Check, stringResource(R.string.photo_apply), ::finish, size = 48.dp,
+                    tint = Otm.OnSlate, background = Otm.Slate, tag = "placeText",
+                )
+            }
+            MediaNote(stringResource(R.string.media_text_hint))
         }
-        LaunchedEffect(Unit) { focus.requestFocus() }
+        // Opening the tool alone leaves the photo in place. Editing an existing label requests the keyboard.
+        LaunchedEffect(Unit) { if (editing) focus.requestFocus() }
         return
     }
     if (current != null) {
-        MediaNote(stringResource(R.string.media_text_hint))
         if (sizing) {
             val description = stringResource(R.string.media_text_size)
             Slider(label.size, { update(label.copy(size = it)) }, Modifier.fillMaxWidth().padding(horizontal = 20.dp).semantics { contentDescription = description }, valueRange = .035f..0.24f)
@@ -211,7 +223,7 @@ private fun TextControls(session: EditSession) {
         Palette(label.color) { update(label.copy(color = it)) }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        MediaTool(OtmIcons.Text, stringResource(R.string.media_text_edit), { session.typing = true })
+        MediaTool(OtmIcons.Text, stringResource(R.string.media_text_edit), { editing = true; session.typing = true })
         MediaTool(OtmIcons.Crop, stringResource(R.string.media_text_size), { sizing = !sizing }, enabled = current != null, active = sizing)
         History(session)
         MediaTool(OtmIcons.Trash, stringResource(R.string.media_remove), { session.change(value.copy(label = null)) }, enabled = current != null)

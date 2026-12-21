@@ -2,12 +2,9 @@ package dev.otmgram.ui.chat
 
 import android.graphics.Bitmap
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -16,12 +13,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -75,10 +77,10 @@ internal val PhotoTool.label get() = when (this) {
 
 @Composable
 internal fun EditorHeader(session: EditSession, onCancel: () -> Unit, onDone: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        TextAction(stringResource(R.string.cancel), onCancel, Modifier.testTag("cancelTool"), color = Otm.NightText)
-        Text(stringResource(session.tool.label), style = OtmType.Name, color = Otm.NightText)
-        TextAction(stringResource(R.string.photo_apply), onDone, Modifier.testTag("applyTool"))
+    PreviewTopBar(onCancel, "cancelTool", stringResource(R.string.cancel)) {
+        Spacer(Modifier.weight(1f))
+        val action = if (session.tool == PhotoTool.Crop) R.string.media_crop else R.string.media_apply
+        TextAction(stringResource(action), onDone, Modifier.testTag("applyTool"))
     }
 }
 
@@ -90,10 +92,11 @@ internal fun PhotoPanel(
     films: FilmPreviews,
     lastFilm: FilmLook.Stock?,
     photoCount: Int,
-    captioning: Boolean,
+    keyboardVisible: Boolean,
     tight: Boolean,
     landscape: Boolean,
     add: () -> Unit,
+    caption: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     var failed by remember(item) { mutableStateOf(false) }
@@ -115,29 +118,36 @@ internal fun PhotoPanel(
         bitmap = preview?.developed(stock)
     }
     val frame = bitmap
-    val controls: @Composable () -> Unit = {
-        if (session != null) {
-            val ready = preview
-            if (ready != null && frame != null) ToolControls(session, frame, ready, lastFilm, photoCount) { compare = false }
-        } else {
-            if (draft.items.size > 1 && (!tight || landscape)) PhotoRow(draft, add)
-            if (editable) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    for (tool in PhotoTool.entries) {
-                        val icon = when (tool) {
-                            PhotoTool.Crop -> OtmIcons.Crop
-                            PhotoTool.Draw -> OtmIcons.Edit
-                            PhotoTool.Text -> OtmIcons.Text
-                            PhotoTool.Film -> OtmIcons.Film
+    val captioning = keyboardVisible && session == null
+    val strip = draft.items.size > 1 && (!tight || landscape)
+    val controls: @Composable (Modifier) -> Unit = { area ->
+        Crossfade(targetState = session, modifier = area, animationSpec = tween(130), label = "Photo tools") { editing ->
+            if (editing != null) {
+                val ready = preview
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (ready != null && frame != null) ToolControls(editing, frame, ready, lastFilm, photoCount) { compare = false }
+                }
+            } else {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.Center) {
+                    if (!captioning) {
+                        Column(
+                            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            if (strip) PhotoRow(draft, add)
+                            if (editable) PhotoToolRow(draft, frame != null)
                         }
-                        MediaTool(icon, stringResource(tool.label), { draft.start(tool) }, Modifier.testTag("tool-${tool.name}"), enabled = frame != null)
                     }
+                    caption?.invoke()
                 }
             }
         }
     }
     val image: @Composable (Modifier) -> Unit = { area ->
-        Box(area.clipToBounds().background(Color(0xFF111A21)), contentAlignment = Alignment.Center) {
+        Box(area.clipToBounds().background(Otm.Paper), contentAlignment = Alignment.Center) {
             when {
                 failed || item in draft.unavailable -> MediaNote(stringResource(R.string.media_bad_item))
                 !editable -> AsyncImage(
@@ -151,29 +161,52 @@ internal fun PhotoPanel(
                         TextAction(
                             stringResource(if (compare) R.string.media_compare_end else R.string.media_compare),
                             { compare = !compare },
-                            Modifier.align(Alignment.BottomEnd).padding(10.dp).background(Otm.Night.copy(alpha = .8f), androidx.compose.foundation.shape.CircleShape).testTag("compareFilm"),
+                            Modifier.align(Alignment.BottomEnd).padding(10.dp).background(Otm.Night.copy(alpha = .8f), CircleShape).testTag("compareFilm"),
                             color = Otm.NightText,
                         )
                     }
                 }
             }
+            if (!keyboardVisible && session == null && draft.removed != null) {
+                RemovalNotice(draft, Modifier.align(Alignment.TopCenter).padding(10.dp).background(Otm.Night.copy(alpha = .95f), CircleShape))
+            }
         }
     }
     if (landscape) {
-        Row(modifier.fillMaxWidth()) {
+        Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             image(Modifier.weight(1f).fillMaxSize())
-            if (!captioning) Column(Modifier.width(288.dp).verticalScroll(rememberScrollState())) { controls() }
+            if (caption != null) controls(Modifier.width(288.dp).fillMaxHeight())
         }
     } else {
         Column(modifier.fillMaxWidth()) {
             image(Modifier.weight(1f).fillMaxSize())
-            AnimatedVisibility(
-                visible = !captioning,
-                enter = fadeIn(tween(130)) + expandVertically(tween(170)),
-                exit = fadeOut(tween(85)) + shrinkVertically(tween(135)),
-            ) {
-                Column(Modifier.fillMaxWidth()) { controls() }
+            if (caption != null) {
+                // Keep one height for the review controls and every edit tool. Only the keyboard
+                // changes the space available to the photo. The extra row is for album thumbnails.
+                val extra = with(LocalDensity.current) { (OtmType.Secondary.lineHeight.toDp() - 18.dp).coerceAtLeast(0.dp) }
+                val panelHeight = when {
+                    strip -> 194.dp + extra * 2
+                    editable -> 156.dp + extra
+                    else -> 64.dp
+                }
+                val area = Modifier.fillMaxWidth().animateContentSize(tween(160))
+                controls(if (captioning) area else area.height(panelHeight))
             }
+        }
+    }
+}
+
+@Composable
+private fun PhotoToolRow(draft: MediaDraft<Uri>, enabled: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        for (tool in PhotoTool.entries) {
+            val icon = when (tool) {
+                PhotoTool.Crop -> OtmIcons.Crop
+                PhotoTool.Draw -> OtmIcons.Edit
+                PhotoTool.Text -> OtmIcons.Text
+                PhotoTool.Film -> OtmIcons.Film
+            }
+            MediaTool(icon, stringResource(tool.label), { draft.start(tool) }, Modifier.testTag("tool-${tool.name}"), enabled = enabled)
         }
     }
 }
@@ -186,7 +219,7 @@ private fun EditorCanvas(bitmap: Bitmap, edits: PhotoEdits, session: EditSession
     val ratio = aspect * viewport.width / viewport.height
     val description = stringResource(R.string.media_selected)
     Canvas(
-        Modifier.padding(if (cropMode) 12.dp else 0.dp).aspectRatio(ratio)
+        Modifier.aspectRatio(ratio)
             .testTag("filmPhoto").semantics { contentDescription = description }
             .pointerInput(session, aspect, viewport) {
                 if (session == null || session.tool == PhotoTool.Film) return@pointerInput
@@ -261,12 +294,19 @@ private fun DrawScope.cropFrame(crop: PhotoCrop) {
         drawLine(grid, Offset(x + w * i / 3, y), Offset(x + w * i / 3, y + h))
         drawLine(grid, Offset(x, y + h * i / 3), Offset(x + w, y + h * i / 3))
     }
+    // Keep the grips inside the image, including on an uncropped, edge-to-edge photo.
     val length = min(20.dp.toPx(), min(w, h) / 3)
-    for (dx in listOf(0f, w)) {
-        for (dy in listOf(0f, h)) {
-            val origin = Offset(x + dx, y + dy)
-            drawLine(Color.White, origin, origin + Offset(if (dx == 0f) length else -length, 0f), 4.dp.toPx())
-            drawLine(Color.White, origin, origin + Offset(0f, if (dy == 0f) length else -length), 4.dp.toPx())
+    val weight = min(3.dp.toPx(), length / 2)
+    for (right in listOf(false, true)) {
+        for (bottom in listOf(false, true)) {
+            fun grip(color: Color, thickness: Float) {
+                val left = if (right) x + w - thickness else x
+                val top = if (bottom) y + h - thickness else y
+                drawRect(color, Offset(if (right) x + w - length else x, top), Size(length, thickness))
+                drawRect(color, Offset(left, if (bottom) y + h - length else y), Size(thickness, length))
+            }
+            grip(shade, weight * 1.4f)
+            grip(Color.White, weight)
         }
     }
 }
