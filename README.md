@@ -69,8 +69,9 @@ without message text or names, until you share them from Settings. More in
 
 ## Build it yourself
 
-You need Linux, the Android SDK and NDK, and your own Telegram API id from
-[my.telegram.org](https://my.telegram.org). See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Follow the [setup guide](docs/SETUP.md) to build on Linux, configure your Telegram
+credentials and run Otmgram on a phone or emulator. See [development notes](docs/DEVELOPMENT.md)
+for day-to-day checks and releases.
 
 ## Contributing
 
