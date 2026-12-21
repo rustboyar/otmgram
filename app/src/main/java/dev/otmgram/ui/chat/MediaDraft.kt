@@ -110,6 +110,27 @@ internal class MediaDraft<T : Any>(
         update(items.map { if (it == previous) item else it }, item)
     }
 
+    fun toggle(item: T) {
+        if (item in items) remove(item, reversible = false) else add(listOf(item))
+    }
+
+    /** Tapping a tile opens that photo, while its selection circle stays in the gallery. */
+    fun review(item: T? = null) {
+        if (replace != null) {
+            if (item == null || (item in items && item != replace)) return
+            replaceWith(item)
+        } else {
+            if (item != null && item !in items) add(listOf(item))
+            val selected = item ?: items.firstOrNull() ?: return
+            if (selected !in items) return
+            show(selected)
+            returnToGallery = true
+            returnToAlbum = false
+        }
+        limitReached = false
+        page = MediaPage.Preview
+    }
+
     fun show(item: T) {
         if (item in items) active = item
     }

@@ -28,9 +28,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,7 +104,6 @@ internal fun MediaPreviewScreen(
     val quality = draft.quality ?: defaultQuality
     val caption = draft.caption ?: initialCaption
     var showQuality by remember { mutableStateOf(false) }
-    var galleryEntry by remember { mutableIntStateOf(0) }
     var discard by remember { mutableStateOf(false) }
     var confirmFiles by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -118,8 +117,15 @@ internal fun MediaPreviewScreen(
             draft.page = MediaPage.Gallery
         } else onAdd()
     }
+    val confirmClose = draft.hasEdits || caption != initialCaption || (draft.page == MediaPage.Gallery && items.isNotEmpty())
+    fun replace() {
+        if (draft.returnToGallery) draft.page = MediaPage.Gallery else onReplace()
+    }
     fun close() {
-        if (draft.hasEdits || caption != initialCaption || (draft.page == MediaPage.Gallery && draft.items.isNotEmpty())) {
+        if (draft.replace != null && draft.page == MediaPage.Gallery) {
+            draft.replace = null
+            draft.page = MediaPage.Preview
+        } else if (confirmClose) {
             discard = true
         } else onDismiss()
     }
@@ -143,10 +149,11 @@ internal fun MediaPreviewScreen(
         CaptionBar(caption, { draft.caption = it }, draft.items.size, ready, { send(false) })
     }
 
+    val galleryState = rememberSaveableStateHolder()
     if (draft.page == MediaPage.Gallery) {
-        key(galleryEntry) {
+        galleryState.SaveableStateProvider("gallery") {
             GallerySheet(
-                draft, chatTitle, quality, ::close, { showQuality = true }, onAdd,
+                draft, chatTitle, quality, ::close, confirmClose, { showQuality = true }, if (draft.replace == null) onAdd else onReplace,
                 onFile = { onDismiss(); onFile() },
                 onLocation = { onDismiss(); onLocation() },
                 onVoice = { onDismiss(); onVoice() },
@@ -168,7 +175,7 @@ internal fun MediaPreviewScreen(
                     if (session != null) {
                         EditorHeader(session, onCancel = { draft.finish(false, photos) }, onDone = { draft.finish(true, photos) })
                     } else if (!captioning || !tight) {
-                        MediaHeader(draft, chatTitle, quality, ::back, { showQuality = true }, ::add, onReplace, { confirmFiles = true })
+                        MediaHeader(draft, chatTitle, quality, ::back, { showQuality = true }, ::add, ::replace, { confirmFiles = true })
                     }
                     if (!captioning && draft.limitReached) MediaNote(stringResource(R.string.media_limit))
                     if (animated && session == null && !captioning) MediaNote(stringResource(R.string.media_gif_separate))
@@ -208,8 +215,6 @@ internal fun MediaPreviewScreen(
     if (discard || confirmFiles) {
         val files = confirmFiles
         val dismiss = {
-            // ModalBottomSheet already hid itself on system Back. Restore it on cancellation.
-            if (discard && draft.page == MediaPage.Gallery) galleryEntry++
             discard = false
             confirmFiles = false
         }

@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -184,15 +183,20 @@ fun PinnedSheet(pinned: List<SearchResult>, onGoTo: (messageId: Long) -> Unit, o
 /** Attachment choices below the composer, in the same space as the sticker picker. */
 @Composable
 internal fun AttachmentPanel(
-    onGallery: () -> Unit,
+    onGallery: (() -> Unit)?,
     onFile: () -> Unit,
     onLocation: () -> Unit,
     onVoice: () -> Unit,
+    albums: Boolean = false,
 ) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp)) {
         Hairline()
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-            AttachOption(OtmIcons.Gallery, stringResource(R.string.attach_gallery), "attachMedia", onGallery)
+            if (onGallery != null) AttachOption(
+                if (albums) OtmIcons.Album else OtmIcons.Gallery,
+                stringResource(if (albums) R.string.gallery_albums else R.string.attach_gallery),
+                "attachMedia", onGallery,
+            )
             AttachOption(OtmIcons.File, stringResource(R.string.attach_file), "attachFile", onFile)
             AttachOption(OtmIcons.Pin, stringResource(R.string.attach_location), "attachLocation", onLocation)
             AttachOption(OtmIcons.Mic, stringResource(R.string.attach_voice), "record", onVoice)

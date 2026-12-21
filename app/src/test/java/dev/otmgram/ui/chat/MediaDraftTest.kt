@@ -76,6 +76,48 @@ class MediaDraftTest {
     }
 
     @Test
+    fun tappingCirclesChangesOrderAndTappingAPhotoOpensItsPreview() {
+        val draft = MediaDraft<Int>()
+        draft.toggle(16)
+        draft.toggle(4)
+        draft.toggle(16)
+        draft.toggle(32)
+        assertEquals(MediaPage.Gallery, draft.page)
+        assertEquals(listOf(4, 32), draft.items)
+        draft.review(32)
+        assertEquals(32, draft.active)
+        assertTrue(draft.returnToGallery)
+        draft.page = MediaPage.Gallery
+        draft.review(16)
+        assertEquals(MediaPage.Preview, draft.page)
+        assertEquals(listOf(4, 32, 16), draft.items)
+        draft.page = MediaPage.Gallery
+        draft.review()
+        assertEquals(4, draft.active)
+    }
+
+    @Test
+    fun aFullSelectionOnlyOpensSelectedPhotosOrReplacements() {
+        val draft = MediaDraft<Int>()
+        draft.add((1..10).toList())
+        draft.review(11)
+        assertTrue(draft.limitReached)
+        assertEquals(MediaPage.Gallery, draft.page)
+        draft.review(2)
+        assertEquals(2, draft.active)
+        draft.page = MediaPage.Gallery
+        draft.replace = 2
+        draft.review(3)
+        assertEquals(MediaPage.Gallery, draft.page)
+        draft.review(11)
+        assertEquals(MediaPage.Preview, draft.page)
+        assertEquals(11, draft.active)
+        assertEquals(11, draft.items[1])
+        assertEquals(10, draft.items.size)
+        assertNull(draft.replace)
+    }
+
+    @Test
     fun oneGestureAddsOneUndoStepAndRotationKeepsTheCrop() {
         val session = EditSession(PhotoTool.Crop, PhotoEdits.None)
         val crop = PhotoCrop.centered(0.5f)

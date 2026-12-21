@@ -1,10 +1,7 @@
 <resources>
     <string name="media_view">View</string>
     <string name="media_attach_to">Attach to %1$s</string>
-    <plurals name="media_review_count">
-        <item quantity="one">%1$d selected · Review</item>
-        <item quantity="other">%1$d selected · Review</item>
-    </plurals>
+    <string name="media_review_count">Review (%1$d)</string>
     <string name="media_position">%1$d of %2$d</string>
     <string name="media_limit">Select up to 10 items at a time</string>
     <string name="media_bad_item">Can’t open this item. Replace or remove it.</string>
@@ -32,7 +29,18 @@
         <item quantity="other">Send %1$d items</item>
     </plurals>
     <string name="media_gif_separate">GIFs send separately</string>
-    <string name="media_attach_browse">Open system picker</string>
+    <string name="media_attach_browse">Choose with Android</string>
+    <string name="gallery_title">Photos and videos</string>
+    <string name="gallery_allow">Allow photo access</string>
+    <string name="gallery_notice">Give Otmgram access to browse your photos and videos here, or choose individual items with Android.</string>
+    <string name="gallery_access_more">Manage access</string>
+    <string name="gallery_albums">Albums</string>
+    <string name="gallery_recent">Recents</string>
+    <string name="gallery_empty">No photos or videos here yet</string>
+    <string name="gallery_failed">Couldn’t load the gallery</string>
+    <string name="gallery_select">Select item %1$d</string>
+    <string name="gallery_selected">Selected, number %1$d</string>
+    <string name="gallery_gif">GIF</string>
     <string name="media_color">Color %1$d</string>
     <string name="media_undo">Undo</string>
     <string name="media_redo">Redo</string>

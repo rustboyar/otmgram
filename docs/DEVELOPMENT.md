@@ -6,8 +6,8 @@ Building, testing and releasing. How the app works is in [ARCHITECTURE.md](ARCHI
 
 Builds on Linux (the scripts use the NDK's `linux-x86_64` tools and GNU tools).
 
-Requirements: JDK 17+, Android SDK platforms 37.0 and 37.1 and NDK `29.0.14206865`
-(`sdkmanager "platforms;android-37.0" "platforms;android-37.1" "ndk;29.0.14206865"`), `cmake`, `ninja`, `gperf`,
+Requirements: JDK 17+, Android SDK platform 37 and NDK `29.0.14206865`
+(`sdkmanager "platforms;android-37.0" "ndk;29.0.14206865"`), `cmake`, `ninja`, `gperf`,
 `perl`, `make`, `git`, `curl`, `sha256sum`, and Rust (https://rustup.rs) with
 `rustup target add aarch64-linux-android x86_64-linux-android`. Building TDLib needs about 2 GB of disk
 (`.tdlib-build/`) and plenty of RAM: lower `JOBS` (default 8) if the build runs out.

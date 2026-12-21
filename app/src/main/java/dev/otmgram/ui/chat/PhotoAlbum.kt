@@ -62,7 +62,7 @@ import dev.otmgram.ui.theme.TextAction
 import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItems
 
 @Composable
-internal fun PhotoRow(draft: MediaDraft<Uri>, add: (() -> Unit)? = null, review: (() -> Unit)? = null) {
+internal fun PhotoRow(draft: MediaDraft<Uri>, add: () -> Unit) {
     val scroll = rememberLazyListState()
     LaunchedEffect(draft.index) {
         if (draft.index >= 0 && scroll.layoutInfo.visibleItemsInfo.none { it.index == draft.index }) scroll.scrollToItem(draft.index)
@@ -73,37 +73,28 @@ internal fun PhotoRow(draft: MediaDraft<Uri>, add: (() -> Unit)? = null, review:
             horizontalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(horizontal = 4.dp),
         ) {
             itemsIndexed(draft.items, key = { _, uri -> uri }) { i, item ->
-                MediaTile(draft, item, i, review != null, Modifier.size(53.dp), review)
+                MediaTile(draft, item, i, false, Modifier.size(53.dp))
             }
         }
-        if (add != null && draft.items.size < MAX_PICKED_MEDIA) {
+        if (draft.items.size < MAX_PICKED_MEDIA) {
             IconBtn(OtmIcons.Add, stringResource(R.string.media_add), add, Modifier.border(1.dp, Otm.Outline, RoundedCornerShape(10.dp)), size = 48.dp, tag = "addMedia")
         }
     }
 }
 
 @Composable
-private fun MediaTile(draft: MediaDraft<Uri>, item: Uri, index: Int, numbered: Boolean, modifier: Modifier = Modifier, review: (() -> Unit)? = null) {
+private fun MediaTile(draft: MediaDraft<Uri>, item: Uri, index: Int, numbered: Boolean, modifier: Modifier = Modifier) {
     val selected = draft.active == item
     var failed by remember(item) { mutableStateOf(false) }
     val shape = RoundedCornerShape(if (numbered) 6.dp else 11.dp)
     Box(
         modifier.then(if (selected) Modifier.border(2.dp, Otm.Slate, shape).padding(3.dp) else Modifier)
-            .clip(shape).background(Otm.Haze).selectable(selected, role = Role.Tab) { draft.show(item); review?.invoke() }.testTag("mediaItem-$index"),
+            .clip(shape).background(Otm.Haze).selectable(selected, role = Role.Tab) { draft.show(item) }.testTag("mediaItem-$index"),
     ) {
-        val context = LocalContext.current
-        val edits = draft.edits[item]
-        val model = remember(item, edits) {
-            if (edits == null) item else ImageRequest.Builder(context).data(item)
-                .size(480).scale(Scale.FIT).transformations(EditedThumbnail(edits)).build()
-        }
-        AsyncImage(
-            model, stringResource(R.string.media_item, index + 1), Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-            onError = { failed = true }, onSuccess = { failed = false },
-        )
+        PhotoThumbnail(item, draft.edits[item], stringResource(R.string.media_item, index + 1)) { failed = it }
         if (failed || item in draft.unavailable) Icon(OtmIcons.Alert, stringResource(R.string.media_bad_item), Modifier.align(Alignment.Center), tint = Otm.Error)
         if (numbered) {
-            Box(Modifier.align(Alignment.TopEnd).padding(if (review == null) 7.dp else 2.dp).size(if (review == null) 26.dp else 20.dp).background(Otm.Slate, CircleShape).border(1.dp, Otm.OnSlate, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(26.dp).background(Otm.Slate, CircleShape).border(1.dp, Otm.OnSlate, CircleShape), contentAlignment = Alignment.Center) {
                 Text((index + 1).toString(), style = OtmType.Secondary, color = Otm.OnSlate)
             }
         }
@@ -111,6 +102,19 @@ private fun MediaTile(draft: MediaDraft<Uri>, item: Uri, index: Int, numbered: B
             Icon(OtmIcons.Edit, stringResource(R.string.photo_edit), Modifier.align(Alignment.BottomStart).padding(3.dp).size(18.dp).background(Color.Black.copy(.62f), CircleShape).padding(3.dp), tint = Color.White)
         }
     }
+}
+
+@Composable
+internal fun PhotoThumbnail(item: Uri, edits: PhotoEdits?, description: String, onFailure: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val model = remember(item, edits) {
+        if (edits == null) item else ImageRequest.Builder(context).data(item)
+            .size(480).scale(Scale.FIT).transformations(EditedThumbnail(edits)).build()
+    }
+    AsyncImage(
+        model, description, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+        onError = { onFailure(true) }, onSuccess = { onFailure(false) },
+    )
 }
 
 /** Coil runs transformations off the UI thread and caches each revision separately. */

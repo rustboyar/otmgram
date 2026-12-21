@@ -7,7 +7,6 @@ hilt = "2.60.1"
 coroutines = "1.11.0"
 composeBom = "2026.09.00"
 activityCompose = "1.13.0"
-photopicker = "1.0.0-beta01"
 coreKtx = "1.19.1"
 lifecycle = "2.11.0"
 navigation = "2.10.2"
@@ -29,7 +28,6 @@ lottie = "6.7.1"
 compose-lint-checks = { module = "com.slack.lint.compose:compose-lint-checks", version = "1.6.1" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
-androidx-photopicker = { module = "androidx.photopicker:photopicker-embedded-compose", version.ref = "photopicker" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation" }

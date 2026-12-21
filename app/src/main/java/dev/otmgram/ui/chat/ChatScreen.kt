@@ -262,7 +262,12 @@ fun ChatScreen(
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKED_MEDIA), outgoing::pickMedia)
     val pickOne = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         val pending = outgoing.draft
-        if (pending?.replace != null) pending.replaceWith(uri) else if (uri != null) outgoing.pickMedia(listOf(uri))
+        if (pending?.replace != null) {
+            if (uri != null || pending.page != MediaPage.Gallery) {
+                pending.replaceWith(uri)
+                pending.page = MediaPage.Preview
+            }
+        } else if (uri != null) outgoing.pickMedia(listOf(uri))
     }
     val single = { pickOne.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
     val gallery: () -> Unit = {
@@ -519,7 +524,7 @@ fun ChatScreen(
                     hasDraft = { viewModel.composer.text.isNotEmpty() },
                     onSendSticker = viewModel::sendSticker,
                     onGallery = gallery,
-                    openGallerySheet = if (supportsPhotoSheet()) outgoing::openGallery else null,
+                    openGallerySheet = outgoing::openGallery,
                     onFile = { pickFiles.launch(arrayOf("*/*")) },
                     onLocation = { choosingLocation = true },
                     onVoice = recordVoice,

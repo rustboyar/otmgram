@@ -5,6 +5,13 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+### Changed
+- Browse photos and videos inside Otmgram. Tap a photo to review it or use the numbered circles to select several. You can grant optional library access, manage the photos you share on Android 14 and later, or choose individual items with Android.
+- The caption field and Send button sit directly below the gallery without a date or recipient line.
+
+### Fixed
+- Back and the close button now ask before closing a selection. Cancel keeps the gallery in place without adding a second preview strip.
+
 ## 0.9.3 - 2026-12-21
 
 ### Added

@@ -1,5 +1,6 @@
 package dev.otmgram.ui.theme
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,13 +23,15 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -164,10 +167,19 @@ fun OtmDialog(
 /** A bottom sheet on the sheet colour, with the design's grab handle. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OtmSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun OtmSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, confirmBeforeHide: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    // Keep the sheet and its scroll position intact while the owner asks for confirmation.
+    val intercept = rememberUpdatedState(if (confirmBeforeHide) onDismiss else null)
+    val confirm = remember {
+        { target: SheetValue ->
+            val request = intercept.value.takeIf { target == SheetValue.Hidden }
+            request?.invoke()
+            request == null
+        }
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = confirm),
         containerColor = Otm.Sheet,
         scrimColor = Otm.Ink.copy(alpha = 0.28f),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -176,6 +188,7 @@ fun OtmSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Com
         },
         modifier = modifier.then(DialogTags),
     ) {
+        BackHandler(enabled = confirmBeforeHide, onBack = onDismiss)
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp), content = content)
     }
 }
