@@ -248,6 +248,73 @@ class DraftComposerTest {
     }
 
     @Test
+    fun `a draft's reply waits for its message instead of being saved away`() = runTest {
+        val composer = composer()
+        composer.restore(telegramDraft("from the phone", replyTo = 7)) { null }
+        assertEquals(Composer.New, composer.mode)
+        assertEquals(7L, composer.pendingReplyId)
+        // Leaving before the message loads keeps Telegram's draft as it is.
+        composer.save()
+        assertTrue(savedToTelegram.isEmpty())
+        composer.type("from the phone, and more")
+        composer.save()
+        assertEquals(7L, (savedToTelegram.single()?.replyTo as TdApi.InputMessageReplyToMessage).messageId)
+
+        val replied = item(7, "question")
+        composer.replyTo(item(8, "another"))
+        assertEquals(Composer.New, composer.mode)
+        composer.replyTo(replied)
+        assertEquals(Composer.Reply(replied), composer.mode)
+        assertNull(composer.pendingReplyId)
+    }
+
+    @Test
+    fun `the same text kept across a restart is still Telegram's draft, with its reply`() = runTest {
+        val replied = item(7, "question")
+        val composer = composer(initial = "from the phone")
+        composer.restore(telegramDraft("from the phone", replyTo = 7)) { replied }
+        assertEquals(Composer.Reply(replied), composer.mode)
+    }
+
+    @Test
+    fun `replying while editing leaves the edit, back at the draft`() = runTest {
+        val composer = composer()
+        composer.type("half a thought")
+        composer.edit(item(5, "old text"))
+        val replied = item(7, "question")
+        composer.reply(replied)
+        assertEquals(Composer.Reply(replied), composer.mode)
+        assertEquals("half a thought", composer.text)
+        composer.send()
+        runCurrent()
+        assertEquals(listOf<Pair<Composer, String>>(Composer.Reply(replied) to "half a thought"), sent)
+    }
+
+    @Test
+    fun `an edit sets a reply aside with its draft, and both come back`() = runTest {
+        val composer = composer()
+        val replied = item(7, "question")
+        composer.reply(replied)
+        composer.type("answer so far")
+        composer.edit(item(5, "old"))
+        // Leaving mid-edit saves the draft with its reply.
+        composer.save()
+        assertEquals(7L, (savedToTelegram.single()?.replyTo as TdApi.InputMessageReplyToMessage).messageId)
+        composer.type("new")
+        composer.send()
+        runCurrent()
+        assertEquals(Composer.Reply(replied), composer.mode)
+        assertEquals("answer so far", composer.text)
+
+        composer.edit(item(5, "new"))
+        composer.cancel()
+        assertEquals(Composer.Reply(replied), composer.mode)
+        composer.cancel()
+        assertEquals(Composer.New, composer.mode)
+        assertEquals("answer so far", composer.text)
+    }
+
+    @Test
     fun `sending forgets the draft on Telegram, so it isn't saved again`() = runTest {
         val composer = composer()
         composer.restore(telegramDraft("from the phone")) { null }

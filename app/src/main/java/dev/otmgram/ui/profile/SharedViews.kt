@@ -186,7 +186,7 @@ private fun LinkRow(link: SharedItem.Link, onOpenEmbed: (String) -> Unit, onLong
             if (link.thumbnailFileId != null || link.minithumbnail != null) {
                 TdImage(link.thumbnailFileId, link.minithumbnail, Modifier.fillMaxSize())
             } else {
-                Text(link.title.take(1).uppercase(), color = Color.White, style = OtmType.Name.copy(fontSize = 18.sp))
+                Text(link.title.take(1).uppercase(), color = Otm.OnSlate, style = OtmType.Name.copy(fontSize = 18.sp))
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

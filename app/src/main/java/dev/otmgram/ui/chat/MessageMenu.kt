@@ -136,7 +136,7 @@ fun MessageMenuOverlay(
                     LazyRow(
                         modifier = Modifier
                             .widthIn(max = 330.dp)
-                            .shadow(6.dp, RoundedCornerShape(26.dp), ambientColor = Otm.Ink.copy(alpha = 0.3f), spotColor = Otm.Ink.copy(alpha = 0.3f))
+                            .shadow(6.dp, RoundedCornerShape(26.dp), ambientColor = Otm.Shade.copy(alpha = 0.3f), spotColor = Otm.Shade.copy(alpha = 0.3f))
                             .background(Otm.Card, RoundedCornerShape(26.dp))
                             .padding(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -152,7 +152,7 @@ fun MessageMenuOverlay(
                 Column(
                     modifier = Modifier
                         .widthIn(max = 290.dp)
-                        .shadow(6.dp, BUBBLE_SHAPE, ambientColor = Otm.Ink.copy(alpha = 0.3f), spotColor = Otm.Ink.copy(alpha = 0.3f))
+                        .shadow(6.dp, BUBBLE_SHAPE, ambientColor = Otm.Shade.copy(alpha = 0.3f), spotColor = Otm.Shade.copy(alpha = 0.3f))
                         .background(if (message.isOutgoing) Otm.Apricot else Otm.Card, BUBBLE_SHAPE)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
@@ -187,7 +187,7 @@ fun MessageMenuOverlay(
                 Column(
                     modifier = Modifier
                         .width(230.dp)
-                        .shadow(6.dp, RoundedCornerShape(18.dp), ambientColor = Otm.Ink.copy(alpha = 0.3f), spotColor = Otm.Ink.copy(alpha = 0.3f))
+                        .shadow(6.dp, RoundedCornerShape(18.dp), ambientColor = Otm.Shade.copy(alpha = 0.3f), spotColor = Otm.Shade.copy(alpha = 0.3f))
                         .background(Otm.Card, RoundedCornerShape(18.dp))
                         .padding(vertical = 6.dp),
                 ) {
@@ -224,7 +224,7 @@ private fun ReactedBy(reactors: List<Reactor>) {
         modifier = Modifier
             .width(230.dp)
             .heightIn(max = 188.dp)
-            .shadow(6.dp, RoundedCornerShape(18.dp), ambientColor = Otm.Ink.copy(alpha = 0.3f), spotColor = Otm.Ink.copy(alpha = 0.3f))
+            .shadow(6.dp, RoundedCornerShape(18.dp), ambientColor = Otm.Shade.copy(alpha = 0.3f), spotColor = Otm.Shade.copy(alpha = 0.3f))
             .background(Otm.Card, RoundedCornerShape(18.dp))
             .testTag("reactedBy"),
         contentPadding = PaddingValues(vertical = 6.dp),

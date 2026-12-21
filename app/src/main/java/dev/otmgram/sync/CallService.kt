@@ -35,9 +35,9 @@ class CallService : Service() {
     private val focus by lazy {
         AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-            .setOnAudioFocusChangeListener { change ->
-                if (change == AudioManager.AUDIOFOCUS_LOSS) calls.end()
-            }.build()
+            // Losing focus doesn't hang up: a voice message played here or another app's sound
+            // takes it too. Only the people on the call end it.
+            .setOnAudioFocusChangeListener { }.build()
     }
     private var token = -1
     private var previousMode = AudioManager.MODE_NORMAL

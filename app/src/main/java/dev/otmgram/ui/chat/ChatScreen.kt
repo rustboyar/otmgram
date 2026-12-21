@@ -751,7 +751,7 @@ private fun ScrollDay(listState: LazyListState, rows: List<ListRow>, modifier: M
             style = OtmType.Secondary.copy(fontWeight = FontWeight.SemiBold),
             color = Otm.InkBody,
             modifier = Modifier
-                .shadow(2.dp, RoundedCornerShape(14.dp), ambientColor = Otm.Ink.copy(alpha = 0.3f), spotColor = Otm.Ink.copy(alpha = 0.3f))
+                .shadow(2.dp, RoundedCornerShape(14.dp), ambientColor = Otm.Shade.copy(alpha = 0.3f), spotColor = Otm.Shade.copy(alpha = 0.3f))
                 .background(Otm.Card.copy(alpha = 0.95f), RoundedCornerShape(14.dp))
                 .padding(horizontal = 12.dp, vertical = 5.dp)
                 .testTag("scrollDay"),

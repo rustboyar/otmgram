@@ -67,8 +67,10 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.drinkless.tdlib.TdApi
 import java.io.File
 import javax.inject.Inject
@@ -186,7 +188,12 @@ class ChatViewModel @Inject constructor(
             when (mode) {
                 Composer.New -> session.sendText(text, sendAt = sendAt)
                 is Composer.Reply -> session.sendText(text, replyToMessageId = mode.message.id, sendAt = sendAt)
-                is Composer.Edit -> if (mode.message.media != null) session.editCaption(mode.message.id, text) else session.editText(mode.message.id, text)
+                is Composer.Edit -> {
+                    // The field is plain text: the message keeps its bold, links and mentions where it's unchanged.
+                    val original = session.message(mode.message.id)?.content?.formattedText()
+                    val edited = if (original == null) text else carryFormatting(original, text)
+                    if (mode.message.media != null) session.editCaption(mode.message.id, edited) else session.editText(mode.message.id, edited)
+                }
             }
         },
         onError = {
@@ -322,6 +329,7 @@ class ChatViewModel @Inject constructor(
                 )
                 composer.restore(chat.draftMessage) { id -> messages.value.find { it.id == id } }
                 draftLoaded.complete(Unit)
+                composer.pendingReplyId?.let(::showDraftReply)
                 if (chat.unreadCount > 0) unreadMark = UnreadMark(chat.lastReadInboxMessageId, chat.unreadCount)
                 // A message to open at (found in a search): around it, marked for a moment.
                 val target = route.messageId.takeIf { it != 0L }?.takeIf { id ->
@@ -352,6 +360,20 @@ class ChatViewModel @Inject constructor(
                 // Nothing to open at (or it failed): mark what's on screen as usual.
                 if (openAt == null && openPosition == null && scrollTarget == null) positioned = true
             }
+        }
+    }
+
+    /**
+     * The draft replies to a message that wasn't loaded when the draft came back (none is, that
+     * early): shown once it is, or fetched on its own if it's further back than what loads.
+     */
+    private fun showDraftReply(messageId: Long) {
+        viewModelScope.launchLogged(TAG) {
+            val loaded = withTimeoutOrNull(DRAFT_REPLY_WAIT_MS) { messages.mapNotNull { list -> list.find { it.id == messageId } }.first() }
+            val message = loaded ?: session.message(messageId)?.let {
+                ChatHistory(listOf(it), session.history.value.senderNames).toItems(header.value?.isGroup == true, strings).firstOrNull()
+            }
+            message?.let(composer::replyTo)
         }
     }
 
@@ -846,6 +868,9 @@ class ChatViewModel @Inject constructor(
 private const val TAG = "ChatViewModel"
 
 private const val DRAFT_KEY = "draft"
+
+/** How long a draft's reply waits for its message to load with the others before it's fetched. */
+private const val DRAFT_REPLY_WAIT_MS = 1_500L
 
 /** Opening at the first unread loads history back to it, but not further than this. */
 private const val FIRST_UNREAD_MAX_PAGES = 10

@@ -181,7 +181,7 @@ fun OtmSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, confirmBefore
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = confirm),
         containerColor = Otm.Sheet,
-        scrimColor = Otm.Ink.copy(alpha = 0.28f),
+        scrimColor = Otm.Shade.copy(alpha = 0.28f),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         dragHandle = {
             Box(Modifier.padding(top = 10.dp, bottom = 10.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Otm.Outline))

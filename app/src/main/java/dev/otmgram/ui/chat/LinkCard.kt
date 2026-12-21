@@ -105,7 +105,7 @@ internal fun LinkCardView(card: LinkCard, onOpen: () -> Unit, onLongClick: () ->
                     site,
                     color = Color.White,
                     style = OtmType.Time,
-                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Otm.Ink.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Otm.Shade.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
@@ -122,7 +122,7 @@ internal fun LinkCardView(card: LinkCard, onOpen: () -> Unit, onLongClick: () ->
         } else {
             Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Otm.Slate), contentAlignment = Alignment.Center) {
-                    Icon(OtmIcons.Play, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(OtmIcons.Play, null, tint = Otm.OnSlate, modifier = Modifier.size(18.dp))
                 }
                 Column(Modifier.weight(1f)) {
                     Text(card.title ?: site, style = OtmType.Secondary.copy(fontWeight = FontWeight.SemiBold), color = Otm.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)

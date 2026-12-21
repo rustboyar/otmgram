@@ -105,7 +105,7 @@ fun LocatingBubble(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), contentAlignment = Alignment.CenterEnd) {
         Column(
             Modifier
-                .shadow(1.dp, shape, ambientColor = Otm.Ink.copy(alpha = 0.3f), spotColor = Otm.Ink.copy(alpha = 0.3f))
+                .shadow(1.dp, shape, ambientColor = Otm.Shade.copy(alpha = 0.3f), spotColor = Otm.Shade.copy(alpha = 0.3f))
                 .clip(shape)
                 .background(Otm.Apricot)
                 .padding(5.dp)

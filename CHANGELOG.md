@@ -9,6 +9,18 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 - The photo stays in place when you open Crop, Draw, Text or Film. Use the back arrow to cancel, or tap Crop or Apply to keep the edit.
 - Film filters fit in one horizontal row. Scroll or tap the arrows to browse them.
 - Discard has a red trash icon and a tinted button to distinguish it from Cancel.
+- Back on an incoming call sets it aside while it keeps ringing. Tap Return to call or the notification to answer or decline.
+- Editing a message keeps its bold, links and mentions where you didn't change the text.
+
+### Fixed
+- In the Evening theme, avatar initials, the time on stickers and the labels on videos and link previews are readable again, and sheets dim what's behind them.
+- A sticker or large emoji in a group no longer cuts off the sender's name or the time.
+- A call no longer ends when you play a voice message or video, or when another app plays sound.
+- If photos or videos can't be sent, the selection opens again with its order, edits and caption.
+- A draft that replies to a message keeps the reply when you come back to the chat, also on your other devices.
+- Tapping Reply while editing a message leaves the edit and returns to your draft. It no longer sends the old text as a new message.
+- An edit no longer drops the reply you had started. The reply returns with your draft.
+- A chat widget opens its own chat even when Otmgram is already open, and keeps its name after a restart or an update.
 
 ## 0.9.4 - 2026-12-21
 

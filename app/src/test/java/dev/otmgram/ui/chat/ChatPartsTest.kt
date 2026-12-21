@@ -296,4 +296,39 @@ class ChatPartsTest {
         assertEquals(1, errors.size)
         assertFalse(queue.preparing)
     }
+
+    @Test
+    fun `a failed send brings the selection back with its order, edits and caption`() = runTest {
+        var refuse = true
+        var sent = 0
+        val queue = OutgoingQueue<String>(
+            backgroundScope, backgroundScope, { SizeEstimate(0, 0, 0) },
+            { item, _, _, _ -> if (refuse && item == "b") error("unreadable") else TdApi.InputMessageText() },
+            { _, _ -> TdApi.InputMessageText() }, { items, _ -> sent += items.size }, {},
+        )
+        queue.pickMedia(listOf("a", "b"))
+        val draft = checkNotNull(queue.draft)
+        draft.start(PhotoTool.Crop)
+        draft.session!!.change(draft.current.rotate())
+        draft.finish(true, draft.items)
+        queue.sendMedia(AttachmentCaption(TdApi.FormattedText("the view", emptyArray())), SendQuality.HD)
+        assertTrue(queue.media.isEmpty())
+        runCurrent()
+        assertEquals(0, sent)
+        assertEquals(listOf("a", "b"), queue.media)
+        assertTrue(queue.draft!!.hasEdits)
+        assertEquals("the view", queue.draft!!.caption)
+
+        // Another selection started meanwhile isn't replaced by the failed one.
+        queue.sendMedia(AttachmentCaption(TdApi.FormattedText("the view", emptyArray())), SendQuality.HD)
+        queue.pickMedia(listOf("c"))
+        runCurrent()
+        assertEquals(listOf("c"), queue.media)
+
+        refuse = false
+        queue.sendMedia(AttachmentCaption(TdApi.FormattedText("", emptyArray())), SendQuality.HD)
+        runCurrent()
+        assertEquals(1, sent)
+        assertTrue(queue.media.isEmpty())
+    }
 }

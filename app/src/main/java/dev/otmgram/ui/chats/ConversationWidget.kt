@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.otmgram.MainActivity
@@ -34,17 +35,24 @@ import dev.otmgram.ui.theme.OtmType
 import dev.otmgram.ui.theme.OtmgramTheme
 import dev.otmgram.ui.theme.paper
 
-/** A launcher tile for one chosen conversation. Only the id is persisted. */
+/**
+ * A launcher tile for one chosen conversation. Its id and the title last shown are kept, in
+ * the app's private storage: the launcher asks for the tile again after a restart or an
+ * update, when no chat list is at hand to name it.
+ */
 class ConversationWidget : AppWidgetProvider() {
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit {
-            appWidgetIds.forEach { remove(it.toString()) }
+            appWidgetIds.forEach {
+                remove(it.toString())
+                remove(titleKey(it))
+            }
         }
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
-        ids.forEach { update(context, it, prefs.getLong(it.toString(), 0L), null) }
+        ids.forEach { draw(context, it, prefs.getLong(it.toString(), 0L), prefs.getString(titleKey(it), null)) }
     }
 
     companion object {
@@ -61,8 +69,23 @@ class ConversationWidget : AppWidgetProvider() {
             }
         }
 
+        /** Shows [chat] on the tile and remembers its [title]; no title for a chat that left the folder. */
         fun update(context: Context, id: Int, chat: Long, title: String?) {
-            val open = Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_CHAT, chat)
+            val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+            if (prefs.getString(titleKey(id), null) != title) prefs.edit { if (title == null) remove(titleKey(id)) else putString(titleKey(id), title) }
+            draw(context, id, chat, title)
+        }
+
+        private fun titleKey(id: Int) = "title-$id"
+
+        private fun draw(context: Context, id: Int, chat: Long, title: String?) {
+            // As a message's notification opens its chat: a fresh task, the chat over the chat
+            // list, whatever was open. The data tells the tiles' intents apart; extras don't.
+            val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            if (chat != 0L) {
+                open.data = "otmgram://chat/$chat".toUri()
+                open.putExtra(MainActivity.EXTRA_OPEN_CHAT, chat)
+            }
             val views = RemoteViews(context.packageName, R.layout.conversation_widget)
             views.setTextViewText(R.id.conversation, title ?: context.getString(R.string.widget_empty))
             views.setOnClickPendingIntent(R.id.conversation, PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))

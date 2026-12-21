@@ -399,6 +399,13 @@ class ChatSession internal constructor(
 
     suspend fun isPinned(messageId: Long): Boolean = td.send(TdApi.GetMessage(chatId, messageId)).isPinned
 
+    /** One message of this chat as Telegram has it, loaded here or not; null if it's gone. */
+    suspend fun message(messageId: Long): TdApi.Message? = history.value.messages.find { it.id == messageId } ?: try {
+        td.send(TdApi.GetMessage(chatId, messageId))
+    } catch (_: TdException) {
+        null
+    }
+
     /**
      * Loads older pages until [messageId] is loaded, at most [maxPages]; false if it wasn't
      * reached. Waits for a load already running instead of giving up.

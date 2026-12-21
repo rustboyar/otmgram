@@ -103,7 +103,7 @@ class OutgoingQueue<T : Any>(
         preparing = true
         sendScope.launch {
             try {
-                sendItems(items, caption) { item, text ->
+                sendItems(items, caption, onFailure = { reopen(selection, caption) }) { item, text ->
                     if (asFiles) prepareFile(item, text) else checkNotNull(prepareMedia(item, text, quality, edits[item] ?: PhotoEdits.None))
                 }
             } finally {
@@ -112,15 +112,32 @@ class OutgoingQueue<T : Any>(
         }
     }
 
+    /**
+     * Nothing was sent: the selection comes back as it was, with its order, edits and caption,
+     * unless another one was started meanwhile.
+     */
+    private fun reopen(selection: MediaDraft<T>, caption: AttachmentCaption) {
+        caption.restore()
+        if (draft != null) return
+        if (selection.caption == null) selection.caption = caption.text.text
+        draft = selection
+        estimateSelection(selection.items)
+    }
+
     fun sendFiles(caption: AttachmentCaption) {
         val items = files
         sharedText = ""
         files = emptyList()
-        sendScope.launch { sendItems(items, caption, prepareFile) }
+        sendScope.launch { sendItems(items, caption, prepare = prepareFile) }
     }
 
-    private suspend fun sendItems(items: List<T>, caption: AttachmentCaption, prepare: suspend (T, TdApi.FormattedText) -> TdApi.InputMessageContent?) {
-        guarded(onFailure = caption.restore) {
+    private suspend fun sendItems(
+        items: List<T>,
+        caption: AttachmentCaption,
+        onFailure: () -> Unit = caption.restore,
+        prepare: suspend (T, TdApi.FormattedText) -> TdApi.InputMessageContent?,
+    ) {
+        guarded(onFailure) {
             val contents = mutableListOf<TdApi.InputMessageContent>()
             for ((index, item) in items.withIndex()) {
                 preparingItem = index + 1

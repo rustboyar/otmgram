@@ -338,7 +338,8 @@ class Calls @Inject constructor(
 
     fun minimize(value: Boolean) {
         val ui = current.value ?: return
-        if (ui.phase !in listOf(CallPhase.Incoming, CallPhase.Confirm, CallPhase.Ended)) {
+        // A ringing call may be set aside too: it keeps ringing, and Back must not decline it.
+        if (ui.phase !in listOf(CallPhase.Confirm, CallPhase.Ended)) {
             current.value = ui.copy(minimized = value)
         }
     }

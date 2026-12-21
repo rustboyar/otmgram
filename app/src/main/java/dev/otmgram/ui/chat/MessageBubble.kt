@@ -310,8 +310,8 @@ private fun Bubble(
             .widthIn(max = 290.dp)
             // A reaction added, a caption edited: the bubble grows to it rather than jumping.
             .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
-            .then(if (bare) Modifier else Modifier.shadow(1.dp, shape, ambientColor = Otm.Ink.copy(alpha = 0.3f), spotColor = Otm.Ink.copy(alpha = 0.3f)))
-            .clip(shape)
+            .then(if (bare) Modifier else Modifier.shadow(1.dp, shape, ambientColor = Otm.Shade.copy(alpha = 0.3f), spotColor = Otm.Shade.copy(alpha = 0.3f)))
+            .then(if (bare) Modifier else Modifier.clip(shape))
             .background(background)
             .then(if (failed) Modifier.border(1.dp, Otm.ErrorLine, shape) else Modifier)
             .then(if (ring.alpha > 0f) Modifier.border(2.dp, ring, shape) else Modifier)
@@ -437,7 +437,7 @@ private fun TimeLine(message: MessageItem, onChip: Boolean, modifier: Modifier =
     Row(
         modifier = modifier
             .padding(top = if (onChip) 4.dp else 0.dp)
-            .then(if (onChip) Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.8f)).padding(horizontal = 8.dp, vertical = 2.dp) else Modifier),
+            .then(if (onChip) Modifier.clip(RoundedCornerShape(10.dp)).background(Otm.Card.copy(alpha = 0.8f)).padding(horizontal = 8.dp, vertical = 2.dp) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {

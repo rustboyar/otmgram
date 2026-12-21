@@ -123,7 +123,7 @@ private fun PatternAvatar(chatId: Long, title: String, size: Dp, modifier: Modif
             Text(
                 title.trim().firstOrNull()?.uppercase() ?: "?",
                 style = OtmType.Name.copy(fontSize = (size.value * 0.29f).sp),
-                color = Color(0xFF1E2A33),
+                color = Otm.Ink,
             )
         }
     }

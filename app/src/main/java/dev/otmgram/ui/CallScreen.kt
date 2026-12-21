@@ -128,7 +128,9 @@ internal fun CallOverlay(calls: Calls) {
         }
         return
     }
-    FullScreenDialog({ if (offered || ended) close() else calls.minimize(true) }, dark = true) {
+    // Back sets a call aside, ringing or running; it only closes what hasn't started or is over.
+    val canMinimize = ui.phase != CallPhase.Confirm && !ended
+    FullScreenDialog({ if (canMinimize) calls.minimize(true) else close() }, dark = true) {
         Box(Modifier.fillMaxSize().background(Otm.Night).safeDrawingPadding()) {
             if (showRemote) VideoSurface(calls, false, Modifier.fillMaxSize())
             if (showLocal) {
@@ -152,7 +154,7 @@ internal fun CallOverlay(calls: Calls) {
                 if (ui.emojis.isNotBlank() && !ended) Text(ui.emojis, style = OtmType.Name)
                 if (denied) Text(stringResource(R.string.call_permissions), color = Otm.NightText, textAlign = TextAlign.Center)
             }
-            if (!offered && !ended) {
+            if (canMinimize) {
                 IconBtn(
                     OtmIcons.ChevronDown, stringResource(R.string.call_minimize), { calls.minimize(true) },
                     modifier = Modifier.align(Alignment.TopStart).padding(6.dp), tint = Otm.NightText, background = Otm.Night,

@@ -289,7 +289,7 @@ internal fun Label(text: String, modifier: Modifier = Modifier, trailing: @Compo
     Row(
         modifier = modifier
             .padding(8.dp)
-            .background(Otm.Ink.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+            .background(Otm.Shade.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
             .padding(horizontal = 8.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

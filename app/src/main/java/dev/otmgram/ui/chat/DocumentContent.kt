@@ -136,7 +136,7 @@ internal fun UploadRing(fileId: Int, onCancel: () -> Unit) {
         modifier = Modifier
             .size(52.dp)
             .clip(CircleShape)
-            .background(Otm.Ink.copy(alpha = 0.5f))
+            .background(Otm.Shade.copy(alpha = 0.5f))
             .clickable(onClick = onCancel, onClickLabel = stringResource(R.string.upload_stop))
             .testTag("cancelUpload"),
         contentAlignment = Alignment.Center,
