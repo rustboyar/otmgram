@@ -62,6 +62,12 @@ class LockScreenNotificationTest {
                 InstrumentationRegistry.getInstrumentation().runOnMainSync { notifier.ring(call, visible) }
                 waitFor { posted() != visible }
                 assertEquals(!visible, posted())
+                if (!visible) {
+                    val alert = manager.activeNotifications.single { it.id == call.id && it.tag == "CallNotifier" }.notification
+                    assertFalse(alert.allText().contains(call.name))
+                    assertFalse(checkNotNull(alert.publicVersion).allText().contains(call.name))
+                    assertTrue(alert.actions.isNotEmpty())
+                }
             }
         } finally {
             InstrumentationRegistry.getInstrumentation().runOnMainSync { notifier.cancel(call.id) }

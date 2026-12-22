@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -33,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -40,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.otmgram.R
@@ -91,48 +95,83 @@ internal fun CallOverlay(calls: Calls) {
     }
     val active by calls.state.collectAsStateWithLifecycle()
     val ui = active ?: return
+    CallPanel(calls, ui, calls::begin, calls::minimize, { calls.end(dismiss = true) })
+}
+
+@Composable
+internal fun CallPanel(
+    calls: Calls,
+    ui: CallUi,
+    onBegin: (CallUi, Boolean) -> Unit,
+    onMinimize: (Boolean) -> Unit,
+    close: () -> Unit,
+) {
     val context = LocalContext.current
-    var denied by remember(ui.request) { mutableStateOf(false) }
-    var permissionFor by remember { mutableStateOf<CallUi?>(null) }
-    val permissions = if (ui.video) arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA) else arrayOf(Manifest.permission.RECORD_AUDIO)
-    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        val requested = permissionFor
+    var denied by remember(ui.request) { mutableStateOf<String?>(null) }
+    var permissionFor by remember { mutableStateOf<Pair<CallUi, Boolean>?>(null) }
+    fun granted(permission: String) = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+    fun missing(audioOnly: Boolean) = ui.permissions(audioOnly).firstOrNull { !granted(it) }
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        val (expected, audioOnly) = permissionFor ?: return@rememberLauncherForActivityResult
         permissionFor = null
-        if (requested?.request === ui.request && requested.phase == ui.phase) {
-            denied = !permissions.all { result[it] == true }
-            if (!denied) calls.begin(ui)
+        if (expected.request === ui.request && expected.phase == ui.phase) {
+            denied = missing(audioOnly)
+            if (denied == null) onBegin(expected, audioOnly)
         }
     }
-    val previewPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) calls.showPreview(ui)
+    fun begin(audioOnly: Boolean) {
+        if (missing(audioOnly) == null) {
+            denied = null
+            onBegin(ui, audioOnly)
+        } else {
+            permissionFor = ui to audioOnly
+            request.launch(ui.permissions(audioOnly))
+        }
+    }
+    val previewPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (ui.phase == CallPhase.Confirm && ui.video) {
+            if (allowed) calls.showPreview(ui) else denied = Manifest.permission.CAMERA
+        }
     }
     LaunchedEffect(ui.request) {
-        if (ui.phase == CallPhase.Confirm && ui.video &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
-        ) previewPermission.launch(Manifest.permission.CAMERA)
+        if (ui.phase == CallPhase.Confirm && ui.video && !granted(Manifest.permission.CAMERA)) {
+            previewPermission.launch(Manifest.permission.CAMERA)
+        }
+    }
+    LifecycleResumeEffect(ui.request) {
+        if (denied?.let(::granted) == true) {
+            denied = null
+            if (ui.phase == CallPhase.Confirm && !ui.cameraReady) calls.showPreview(ui)
+        }
+        onPauseOrDispose {}
     }
     val incoming = ui.phase == CallPhase.Incoming
     val offered = incoming || ui.phase == CallPhase.Confirm
     val ended = ui.phase == CallPhase.Ended
-    val showRemote = ui.video && ui.since > 0 && !ended
-    val showLocal = ui.video && ui.cameraReady && !incoming && !ended
+    val showRemote = ui.withVideo && ui.since > 0 && !ended
+    val showLocal = ui.withVideo && ui.cameraReady && !incoming && !ended
     val activeVideo = showRemote || showLocal
-    val close = { calls.end(dismiss = true) }
     if (ui.minimized) {
-        if (!ended) Box(Modifier.fillMaxWidth().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxWidth().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             Text(
-                stringResource(R.string.call_return),
+                stringResource(if (ended) ui.reason else R.string.call_return),
                 modifier = Modifier.padding(top = 4.dp).background(Otm.Night, CircleShape)
-                    .clickable { calls.minimize(false) }.padding(horizontal = 16.dp, vertical = 13.dp),
+                    .clickable { if (ended) close() else onMinimize(false) }.padding(horizontal = 16.dp, vertical = 13.dp),
                 color = Otm.NightText,
                 style = OtmType.Name,
             )
         }
         return
     }
-    // Back sets a call aside, ringing or running; it only closes what hasn't started or is over.
-    val canMinimize = ui.phase != CallPhase.Confirm && !ended
-    FullScreenDialog({ if (canMinimize) calls.minimize(true) else close() }, dark = true) {
+    FullScreenDialog({ if (ui.canMinimize) onMinimize(true) else close() }, dark = true) {
+        if (ui.keepScreenOn) {
+            val view = LocalView.current
+            DisposableEffect(view) {
+                val previous = view.keepScreenOn
+                view.keepScreenOn = true
+                onDispose { view.keepScreenOn = previous }
+            }
+        }
         Box(Modifier.fillMaxSize().background(Otm.Night).safeDrawingPadding()) {
             if (showRemote) VideoSurface(calls, false, Modifier.fillMaxSize())
             if (showLocal) {
@@ -154,16 +193,15 @@ internal fun CallOverlay(calls: Calls) {
                 Text(ui.name, color = Otm.NightText, style = OtmType.Headline, maxLines = 1)
                 CallStatus(ui)
                 if (ui.emojis.isNotBlank() && !ended) Text(ui.emojis, style = OtmType.Name)
-                if (denied) Text(stringResource(R.string.call_permissions), color = Otm.NightText, textAlign = TextAlign.Center)
             }
-            if (canMinimize) {
+            if (ui.canMinimize) {
                 IconBtn(
-                    OtmIcons.ChevronDown, stringResource(R.string.call_minimize), { calls.minimize(true) },
+                    OtmIcons.ChevronDown, stringResource(R.string.call_minimize), { onMinimize(true) },
                     modifier = Modifier.align(Alignment.TopStart).padding(6.dp), tint = Otm.NightText, background = Otm.Night,
                 )
             }
             Column(
-                Modifier.fillMaxWidth().align(Alignment.BottomCenter).background(Otm.Night.copy(alpha = 0.8f)).padding(16.dp),
+                Modifier.fillMaxWidth().align(Alignment.BottomCenter).verticalScroll(rememberScrollState()).background(Otm.Night.copy(alpha = 0.8f)).padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -173,22 +211,28 @@ internal fun CallOverlay(calls: Calls) {
                 }
                 if (ui.cameraFailed && !ended) Text(stringResource(R.string.call_camera_unavailable), color = Otm.NightText)
                 if (offered) {
-                    PrimaryButton(stringResource(if (incoming) R.string.call_accept else R.string.call_confirm), {
-                        if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
-                            calls.begin(ui)
-                        } else {
-                            permissionFor = ui
-                            request.launch(permissions)
-                        }
-                    })
+                    denied?.let { permission ->
+                        val label = if (permission == Manifest.permission.CAMERA) R.string.call_camera_required else R.string.call_microphone_required
+                        Text(stringResource(label), color = Otm.NightText, textAlign = TextAlign.Center)
+                        TextAction(stringResource(R.string.open_settings), context::openAppSettings, color = Otm.NightText)
+                    }
+                    val action = when {
+                        !incoming -> R.string.call_confirm
+                        ui.video -> R.string.call_accept_video
+                        else -> R.string.call_accept
+                    }
+                    PrimaryButton(stringResource(action), { begin(false) })
+                    if (incoming && ui.video) {
+                        TextAction(stringResource(R.string.call_accept_voice), { begin(true) }, color = Otm.NightText)
+                    }
                 }
                 if (ui.phase == CallPhase.Connected) {
                     val on = Otm.NightText
                     val off = Otm.Ridge
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         IconBtn(OtmIcons.Mic, stringResource(if (ui.muted) R.string.call_unmute else R.string.call_mute), { calls.controls(ui.copy(muted = !ui.muted)) }, tint = if (ui.muted) Otm.Rose else on)
-                        IconBtn(OtmIcons.Unmuted, stringResource(if (ui.speaker) R.string.call_receiver else R.string.call_speaker), { calls.controls(ui.copy(speaker = !ui.speaker)) }, tint = if (ui.speaker) on else off)
-                        if (ui.video) {
+                        IconBtn(OtmIcons.Unmuted, stringResource(if (!ui.speaker) R.string.call_speaker else if (ui.headset) R.string.call_headset else R.string.call_receiver), { calls.controls(ui.copy(speaker = !ui.speaker)) }, tint = if (ui.speaker) on else off)
+                        if (ui.withVideo) {
                             IconBtn(OtmIcons.Video, stringResource(if (ui.camera) R.string.call_stop_camera else R.string.call_camera), { calls.controls(ui.copy(camera = !ui.camera)) }, tint = if (ui.camera) on else off)
                             if (ui.canSwitch) CameraSwitch(calls, ui)
                         }

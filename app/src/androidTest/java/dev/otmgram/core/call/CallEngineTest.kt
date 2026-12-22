@@ -1,11 +1,17 @@
 package dev.otmgram.core.call
 
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.view.KeyEvent
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -14,7 +20,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.otmgram.OtmgramApp
 import dev.otmgram.R
 import dev.otmgram.sync.CallPhase
+import dev.otmgram.sync.CallUi
+import dev.otmgram.sync.callAudioFocus
 import dev.otmgram.ui.CallOverlay
+import dev.otmgram.ui.CallPanel
 import dev.otmgram.ui.theme.OtmgramTheme
 import io.github.pytgcalls.ConnectionState
 import org.drinkless.tdlib.TdApi
@@ -39,6 +48,52 @@ class CallEngineTest {
 
     private fun assumeVirtualDevices() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("virtualDevices") == "yes" && android.os.Build.HARDWARE.startsWith("ranchu"))
+    }
+
+    @Test
+    fun backMinimizesRingingAndAnAudioAnswerKeepsTheCameraOff() {
+        assumeVirtualDevices()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val calls = (context.applicationContext as OtmgramApp).calls
+        val incoming = CallUi(1L, "Test peer", true, CallPhase.Incoming, id = 42)
+        val current = mutableStateOf(incoming)
+        var declined = false
+        compose.setContent {
+            OtmgramTheme(true) {
+                CallPanel(
+                    calls, current.value,
+                    onBegin = { expected, voice -> current.value = checkNotNull(current.value.begin(expected, voice)) },
+                    onMinimize = { current.value = current.value.minimize(it) },
+                    close = { declined = true },
+                )
+            }
+        }
+        val resume = context.getString(R.string.call_return)
+        fun back() {
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            compose.waitUntil(5000L) { compose.onAllNodesWithText(resume).fetchSemanticsNodes().isNotEmpty() }
+            assertTrue(!declined)
+        }
+        compose.onNodeWithText(context.getString(R.string.call_accept_video)).assertExists()
+        back()
+        assertEquals(CallPhase.Incoming, current.value.phase)
+        compose.onNodeWithText(resume).performClick()
+        if (InstrumentationRegistry.getArguments().getString("cameraDenied") == "yes") {
+            compose.onNodeWithText(context.getString(R.string.call_accept_video)).performClick()
+            val settings = context.getString(R.string.open_settings)
+            compose.waitUntil(5000L) { compose.onAllNodesWithText(settings).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(context.getString(R.string.call_camera_required)).assertExists()
+            assertEquals(CallPhase.Incoming, current.value.phase)
+        }
+        compose.onNodeWithText(context.getString(R.string.call_accept_voice)).performClick()
+        compose.runOnIdle {
+            assertTrue(current.value.voiceOnly && !current.value.camera)
+            current.value = current.value.progress(CallPhase.Connected, android.os.SystemClock.elapsedRealtime())
+        }
+        back()
+        compose.runOnIdle { current.value = checkNotNull(current.value.finish(R.string.call_failed, false)) }
+        compose.onNodeWithText(context.getString(R.string.call_dropped)).assertExists()
     }
 
     @Test
@@ -132,6 +187,8 @@ class CallEngineTest {
         val frame = CountDownLatch(1)
         val local = CountDownLatch(1)
         val audio = CountDownLatch(1)
+        val competing = java.util.concurrent.atomic.AtomicBoolean()
+        val continued = CountDownLatch(10)
         val flippedAudio = CountDownLatch(1)
         val flippedVideo = CountDownLatch(3)
         val flipped = java.util.concurrent.atomic.AtomicBoolean()
@@ -143,6 +200,7 @@ class CallEngineTest {
                 audioReceived = if (it == 2) (
                     {
                         audio.countDown()
+                        if (competing.get()) continued.countDown()
                         if (flipped.get()) flippedAudio.countDown()
                     }
                     ) else null,
@@ -163,7 +221,13 @@ class CallEngineTest {
         compose.setContent { AndroidView(factory = { renderer }, modifier = Modifier.fillMaxSize()) }
         compose.waitForIdle()
         val key = ByteArray(256).also { java.security.SecureRandom().nextBytes(it) }
+        val manager = context.getSystemService(AudioManager::class.java)
+        val callFocus = callAudioFocus()
+        val playback = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setOnAudioFocusChangeListener { }.build()
         try {
+            assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, manager.requestAudioFocus(callFocus))
             for ((id, peer) in peers) {
                 val state = TdApi.CallStateReady().apply {
                     encryptionKey = key
@@ -189,6 +253,9 @@ class CallEngineTest {
             }
             assertTrue("No remote audio samples arrived", audio.count == 0L)
             assertTrue("Peers connected ${connected.size}, local frames ${local.count == 0L}, remote frames ${frame.count == 0L}", connected.size == 2 && frame.count == 0L && local.count == 0L)
+            assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, manager.requestAudioFocus(playback))
+            competing.set(true)
+            assertTrue("No call audio after media took focus", continued.await(5, TimeUnit.SECONDS))
             val sender = peers.getValue(1)
             if (sender.lens?.canSwitch == true) {
                 sender.preview(false)
@@ -196,6 +263,8 @@ class CallEngineTest {
                 assertTrue("No audio after switching", flippedAudio.await(5, TimeUnit.SECONDS))
             }
         } finally {
+            manager.abandonAudioFocusRequest(playback)
+            manager.abandonAudioFocusRequest(callFocus)
             peers.forEach { (id, peer) -> peer.stop(id) }
             compose.runOnIdle { renderer.release() }
             egl.release()
@@ -221,6 +290,18 @@ class CallEngineTest {
         assertTrue(protocol.libraryVersions.isNotEmpty())
         assertTrue(protocol.maxLayer >= protocol.minLayer)
         JavaI420Buffer.allocate(16, 16).release()
+    }
+
+    @Test
+    fun voiceOnlyAnswerPreparesWithoutOpeningCamera() {
+        assumeVirtualDevices()
+        val engine = CallEngine(InstrumentationRegistry.getInstrumentation().targetContext, { _, _ -> }, { _, _ -> })
+        try {
+            engine.prepare(11, outgoing = false, key = ByteArray(256), camera = false, receiveVideo = false)
+            assertNull(engine.lens)
+        } finally {
+            engine.stop(11)
+        }
     }
 
     @Test

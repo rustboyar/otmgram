@@ -93,7 +93,8 @@ class CallNotifier @Inject constructor(
             Intent(context, Decline::class.java).putExtra(EXTRA_CALL, call.id).putExtra(EXTRA_VIDEO, call.video),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val title = strings.get(if (call.video) R.string.call_video_from else R.string.call_from, call.name)
+        // Android may show the full notification on a lock screen, even for VISIBILITY_PRIVATE.
+        val title = strings.get(if (call.video) R.string.call_incoming_video else R.string.call_incoming)
         val text = strings.get(R.string.call_review)
         // The lock screen says a call is coming, not whose.
         val locked = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -120,6 +121,24 @@ class CallNotifier @Inject constructor(
             NotificationManagerCompat.from(context).notify(TAG, call.id, notification)
         } catch (e: SecurityException) {
             AppLog.w(TAG, "Can't ring: notifications aren't allowed", e)
+        }
+    }
+
+    /** The in-app result isn't visible after the activity stops. Never include a peer or call ID. */
+    fun failure(reason: Int) {
+        try {
+            val channel = "call_results"
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(NotificationChannel(channel, strings.get(R.string.call_results), NotificationManager.IMPORTANCE_LOW))
+            val notification = NotificationCompat.Builder(context, channel)
+                .setSmallIcon(R.drawable.ic_message)
+                .setContentTitle(strings.get(reason))
+                .setContentIntent(openCall(context))
+                .setAutoCancel(true)
+                .build()
+            NotificationManagerCompat.from(context).notify("CallResult", 0, notification)
+        } catch (_: SecurityException) {
+            AppLog.w(TAG, "Call result notification unavailable")
         }
     }
 

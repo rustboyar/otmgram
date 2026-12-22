@@ -10,7 +10,13 @@
     <string name="call_ringing">Ringing…</string>
     <string name="call_connecting">Connecting…</string>
     <string name="call_failed">Call couldn’t connect</string>
-    <string name="call_permissions">Allow microphone access for voice calls and camera access for video calls.</string>
+    <string name="call_dropped">Call disconnected</string>
+    <string name="call_results">Call results</string>
+    <string name="call_accept_voice">Answer with voice only</string>
+    <string name="call_accept_video">Answer with video</string>
+    <string name="call_microphone_required">Allow microphone access to talk.</string>
+    <string name="call_camera_required">Allow camera access to share video.</string>
+    <string name="call_headset">Use headphones</string>
     <string name="call_mute">Mute</string>
     <string name="call_unmute">Unmute</string>
     <string name="call_speaker">Speaker</string>

@@ -39,30 +39,6 @@ import org.webrtc.VideoSink
 import javax.inject.Inject
 import javax.inject.Singleton
 
-enum class CallPhase { Confirm, Incoming, Dialing, Ringing, ExchangingKeys, Connecting, Connected, Ended }
-
-data class CallUi(
-    val userId: Long,
-    val name: String,
-    val video: Boolean,
-    val phase: CallPhase,
-    val id: Int = 0,
-    val camera: Boolean = video,
-    val speaker: Boolean = video,
-    val front: Boolean = true,
-    val cameraReady: Boolean = false,
-    val switching: Boolean = false,
-    val canSwitch: Boolean = false,
-    val cameraFailed: Boolean = false,
-    val muted: Boolean = false,
-    val since: Long = 0,
-    val minimized: Boolean = false,
-    val emojis: String = "",
-    // Retain identity across preview updates while a permission dialog is open.
-    val request: Any = Any(),
-    val reason: Int = R.string.call_canceled,
-)
-
 /** TDLib owns signaling and the session key. Only an explicit start or answer enables transmission. */
 @Singleton
 class Calls @Inject constructor(
@@ -138,31 +114,31 @@ class Calls @Inject constructor(
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera(ui)
     }
 
-    fun begin(expected: CallUi) {
-        val ui = current.value ?: return
-        if (ui.request !== expected.request || ui.phase != expected.phase || ui.phase !in listOf(CallPhase.Incoming, CallPhase.Confirm)) return
+    fun begin(expected: CallUi, audioOnly: Boolean = false) {
+        val ui = current.value?.begin(expected, audioOnly) ?: return
         val token = ++generation
         connected = CompletableDeferred()
         starting = false
         ringEnabled = false
         notifier.cancel(ui.id)
-        current.value = ui.copy(phase = if (ui.id == 0) CallPhase.Dialing else CallPhase.Connecting)
+        current.value = ui
         try {
-            ContextCompat.startForegroundService(context, Intent(context, CallService::class.java).putExtra("token", token).putExtra("video", ui.video))
-        } catch (_: RuntimeException) {
+            ContextCompat.startForegroundService(context, Intent(context, CallService::class.java).putExtra("token", token).putExtra("video", ui.withVideo))
+        } catch (e: RuntimeException) {
+            logFailure("Starting service", e)
             end(R.string.call_failed)
         }
     }
 
-    fun activeToken(token: Int) = token == generation && current.value != null
+    fun activeToken(token: Int) = token == generation && current.value?.active == true
 
     fun serviceStarted(token: Int) {
         val ui = current.value ?: return
-        if (token != generation || starting || ui.phase == CallPhase.Ended) return
+        if (!activeToken(token) || starting) return
         starting = true
         if (ui.camera && !ui.cameraReady) startCamera(ui)
         val lifetime = connected
-        guarded(token) {
+        guarded(token, "Starting call") {
             td.whileConnected {
                 if (!folders.isInFolder(ui.userId)) {
                     if (token == generation) end(R.string.call_unavailable)
@@ -202,7 +178,7 @@ class Calls @Inject constructor(
     }
 
     fun serviceStopped(token: Int) {
-        if (token == generation) end(R.string.call_failed)
+        if (activeToken(token)) end(R.string.call_failed)
     }
 
     private fun update(call: TdApi.Call) {
@@ -241,24 +217,24 @@ class Calls @Inject constructor(
             current.value = ui
         }
         if (call.id != ui.id) return
-        if (ui.phase == CallPhase.Incoming && status !is TdApi.CallStatePending) {
+        if (ui.phase == CallPhase.Incoming && status !is TdApi.CallStatePending && status !is TdApi.CallStateError) {
             end(discard = false, dismiss = true)
             return
         }
         when (status) {
-            is TdApi.CallStatePending -> if (call.isOutgoing && status.isReceived) current.value = ui.copy(phase = CallPhase.Ringing)
+            is TdApi.CallStatePending -> if (call.isOutgoing && status.isReceived) current.value = ui.progress(CallPhase.Ringing)
             is TdApi.CallStateExchangingKeys -> exchanging(ui)
             is TdApi.CallStateReady -> {
                 if (ready || !starting) return
                 ready = true
-                current.value = ui.copy(phase = CallPhase.Connecting, emojis = status.emojis.joinToString(" "))
+                current.value = ui.progress(CallPhase.Connecting).copy(emojis = status.emojis.joinToString(" "))
                 val pending = early.toList()
                 early.clear()
                 AppLog.i("Calls", "Media setup on ${networkLabel()}, ${status.servers.size} servers, ${pending.size} early signals")
-                guarded(generation) {
+                guarded(generation, "Connecting media") {
                     withContext(worker) {
                         val media = checkNotNull(engine)
-                        media.connect(call, status, ui.camera, ui.front)
+                        media.connect(call, status, ui.camera, ui.front, receiveVideo = !ui.voiceOnly)
                         pending.forEach { media.signal(call.id, it) }
                     }
                 }
@@ -288,7 +264,7 @@ class Calls @Inject constructor(
 
     private fun exchanging(ui: CallUi) {
         if (ready || ui.phase == CallPhase.ExchangingKeys) return
-        current.value = ui.copy(phase = CallPhase.ExchangingKeys)
+        current.value = ui.progress(CallPhase.ExchangingKeys)
         AppLog.i("Calls", "Key exchange on ${networkLabel()}")
         val token = generation
         scope.launch {
@@ -308,7 +284,7 @@ class Calls @Inject constructor(
         receivedSignals++
         if (!ready) {
             if (early.size < 128) early.addLast(bytes)
-        } else guarded(generation) { withContext(worker) { engine?.signal(id, bytes) } }
+        } else guarded(generation, "Receiving signal") { withContext(worker) { engine?.signal(id, bytes) } }
     }
 
     private fun signal(id: Int, bytes: ByteArray) {
@@ -329,8 +305,8 @@ class Calls @Inject constructor(
             val ui = current.value?.takeIf { it.id == id && ready } ?: return@launch
             AppLog.i("Calls", "Media ${state.name} on ${networkLabel()}")
             when (state) {
-                ConnectionState.CONNECTED -> current.value = ui.copy(phase = CallPhase.Connected, since = ui.since.takeIf { it > 0 } ?: SystemClock.elapsedRealtime())
-                ConnectionState.CONNECTING -> current.value = ui.copy(phase = CallPhase.Connecting)
+                ConnectionState.CONNECTED -> current.value = ui.progress(CallPhase.Connected, SystemClock.elapsedRealtime())
+                ConnectionState.CONNECTING -> current.value = ui.progress(CallPhase.Connecting)
                 else -> end(R.string.call_failed)
             }
         }
@@ -338,10 +314,12 @@ class Calls @Inject constructor(
 
     fun minimize(value: Boolean) {
         val ui = current.value ?: return
-        // A ringing call may be set aside too: it keeps ringing, and Back must not decline it.
-        if (ui.phase !in listOf(CallPhase.Confirm, CallPhase.Ended)) {
-            current.value = ui.copy(minimized = value)
-        }
+        current.value = ui.minimize(value)
+    }
+
+    fun headsetChanged(token: Int, present: Boolean) {
+        val ui = current.value ?: return
+        if (activeToken(token)) current.value = ui.withHeadset(present)
     }
 
     private fun media() = engine ?: CallEngine(context, ::signal, ::connection).also { engine = it }
@@ -349,7 +327,7 @@ class Calls @Inject constructor(
     private fun startCamera(ui: CallUi) {
         val session = ++cameraSession
         current.value = ui.copy(camera = true, cameraFailed = false)
-        guarded(generation) {
+        guarded(generation, "Starting camera") {
             withContext(worker) {
                 val media = media()
                 media.onLens = { lens -> scope.launch { cameraChanged(session, lens) } }
@@ -369,7 +347,7 @@ class Calls @Inject constructor(
             cameraSession++
             current.value = ui.copy(cameraReady = false, camera = false, switching = false, cameraFailed = true)
             val sending = ready
-            guarded(generation) {
+            guarded(generation, "Stopping camera") {
                 withContext(worker) {
                     if (sending) {
                         engine?.capture(false, ui.front)
@@ -384,7 +362,7 @@ class Calls @Inject constructor(
         val ui = current.value ?: return
         if (!ui.cameraReady || !ui.canSwitch || ui.switching || ui.phase == CallPhase.Ended) return
         current.value = ui.copy(switching = true)
-        guarded(generation) { withContext(worker) { engine?.preview(!ui.front) } }
+        guarded(generation, "Switching camera") { withContext(worker) { engine?.preview(!ui.front) } }
     }
 
     val previewFront get() = engine?.lens?.front == true
@@ -395,6 +373,7 @@ class Calls @Inject constructor(
 
     fun controls(next: CallUi) {
         val ui = current.value?.takeIf { it.phase == CallPhase.Connected && it.id == next.id } ?: return
+        if (next.camera && !ui.withVideo) return
         val updated = ui.copy(
             muted = next.muted, speaker = next.speaker, camera = next.camera,
             cameraReady = ui.cameraReady && next.camera, switching = ui.switching && next.camera,
@@ -403,7 +382,7 @@ class Calls @Inject constructor(
         if (ui.camera != next.camera) {
             if (next.camera) startCamera(updated) else cameraSession++
         }
-        guarded(generation) {
+        guarded(generation, "Changing call controls") {
             withContext(worker) {
                 val media = checkNotNull(engine)
                 if (ui.camera != next.camera) media.capture(next.camera, ui.front)
@@ -434,7 +413,14 @@ class Calls @Inject constructor(
                 }
             }
         }
-        current.value = if (dismiss || ui.phase == CallPhase.Confirm || ui.phase == CallPhase.Ended) null else ui.copy(phase = CallPhase.Ended, reason = reason)
+        val ended = ui.finish(reason, dismiss)
+        current.value = ended
+        if (ended != null && (reason == R.string.call_failed || reason == R.string.call_unavailable)) {
+            AppLog.w("Calls", "Failure at ${ui.phase}, connected=${ui.since > 0}, network=${networkLabel()}")
+            if (hosts == 0) scope.launch {
+                if (settings.notificationMode.first() != NotificationMode.Off && hosts == 0 && generation == token) notifier.failure(ended.reason)
+            }
+        }
         cameraSession++
         ringEnabled = false
         ready = false
@@ -446,20 +432,28 @@ class Calls @Inject constructor(
         context.stopService(Intent(context, CallService::class.java))
         scope.launch(worker) { runCatching { engine?.stop(ui.id) } }
         if (current.value != null) scope.launch {
-            delay(2500)
+            delay(if (ended?.reason == R.string.call_canceled) 2500L else 5000L)
             if (generation == token) current.value = null
         }
     }
 
-    private fun guarded(token: Int, block: suspend () -> Unit) {
+    private fun logFailure(operation: String, e: Throwable) {
+        // Exceptions from TDLib or the media engine can contain private payloads.
+        val code = if (e is TdException) " code=${e.error.code}" else ""
+        AppLog.w("Calls", "$operation at ${current.value?.phase}: ${e.javaClass.simpleName}$code")
+    }
+
+    private fun guarded(token: Int, operation: String, block: suspend () -> Unit) {
         scope.launch {
             try {
                 block()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                logFailure(operation, e)
                 if (token == generation) end(R.string.call_failed)
-            } catch (_: LinkageError) {
+            } catch (e: LinkageError) {
+                logFailure(operation, e)
                 if (token == generation) end(R.string.call_unavailable)
             }
         }

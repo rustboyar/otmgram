@@ -84,8 +84,8 @@ internal class CallEngine(
         return TdApi.CallProtocol(p.udp_p2p, p.udp_reflector, p.min_layer, p.max_layer, p.library_versions.toTypedArray())
     }
 
-    fun connect(call: TdApi.Call, ready: TdApi.CallStateReady, camera: Boolean, front: Boolean = true) {
-        prepare(call.id, call.isOutgoing, ready.encryptionKey, camera, front)
+    fun connect(call: TdApi.Call, ready: TdApi.CallStateReady, camera: Boolean, front: Boolean = true, receiveVideo: Boolean = true) {
+        prepare(call.id, call.isOutgoing, ready.encryptionKey, camera, front, receiveVideo)
         val manager = context.getSystemService(ConnectivityManager::class.java)
         val network = manager.getNetworkCapabilities(manager.activeNetwork)
         val servers = ready.servers.mapNotNull { it.rtcServer() }
@@ -96,7 +96,7 @@ internal class CallEngine(
     }
 
     /** TDLib handles the Telegram key exchange. The negotiated key stays in memory. */
-    fun prepare(id: Int, outgoing: Boolean, key: ByteArray, camera: Boolean, front: Boolean = true) {
+    fun prepare(id: Int, outgoing: Boolean, key: ByteArray, camera: Boolean, front: Boolean = true, receiveVideo: Boolean = true) {
         check(current == 0L && key.size == 256)
         engine.createP2pCall(id.toLong())
         current = id.toLong()
@@ -112,7 +112,7 @@ internal class CallEngine(
                 current, StreamMode.PLAYBACK,
                 MediaDescription(
                     output,
-                    null, VideoDescription(MediaSource.EXTERNAL, 0, 0, 30, "", false, Format.I420, null, null, null, null), null,
+                    null, if (receiveVideo) VideoDescription(MediaSource.EXTERNAL, 0, 0, 30, "", false, Format.I420, null, null, null, null) else null, null,
                 ),
             )
         } catch (e: Exception) {

@@ -25,8 +25,6 @@
     <!-- An incoming Telegram call: Otmgram rings, but the call is answered in Telegram -->
     <string name="calls_channel">Calls</string>
     <string name="call_incoming">Incoming Telegram call</string>
-    <string name="call_from">%1$s is calling</string>
-    <string name="call_video_from">%1$s is video calling</string>
     <string name="call_someone">Someone</string>
     <string name="call_decline">Decline</string>
 </resources>

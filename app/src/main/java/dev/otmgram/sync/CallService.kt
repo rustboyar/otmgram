@@ -8,21 +8,20 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
-import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import dagger.hilt.android.AndroidEntryPoint
 import dev.otmgram.R
+import dev.otmgram.core.log.AppLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -32,16 +31,11 @@ class CallService : Service() {
     @Inject lateinit var calls: Calls
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val audio by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
-    private val focus by lazy {
-        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-            // Losing focus doesn't hang up: a voice message played here or another app's sound
-            // takes it too. Only the people on the call end it.
-            .setOnAudioFocusChangeListener { }.build()
-    }
+    private val focus by lazy { callAudioFocus() }
     private var token = -1
     private var previousMode = AudioManager.MODE_NORMAL
     private var hasFocus = false
+    private var route: CallAudioRoute? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -52,6 +46,7 @@ class CallService : Service() {
             if (token < 0) stopSelf()
             return START_NOT_STICKY
         }
+        if (token >= 0 && calls.activeToken(token)) return START_NOT_STICKY
         token = requested
         val title = getString(R.string.call_ongoing)
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, title, NotificationManager.IMPORTANCE_LOW))
@@ -72,39 +67,33 @@ class CallService : Service() {
             previousMode = audio.mode
             hasFocus = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
             if (!hasFocus) {
+                AppLog.w("Calls", "Audio focus denied at startup")
                 calls.serviceStopped(token)
                 stopSelf()
                 return START_NOT_STICKY
             }
             audio.mode = AudioManager.MODE_IN_COMMUNICATION
+            val devices = CallAudioRoute(audio, getSystemService(PowerManager::class.java)) { calls.headsetChanged(requested, it) }
+            route = devices
+            devices.start()
+            scope.launch { devices.monitorProximity() }
             scope.launch {
-                calls.state.map { it?.speaker }.distinctUntilChanged().collect { enabled ->
-                    if (enabled != null) route(enabled)
-                }
+                calls.state.collect { devices.update(it.takeIf { calls.activeToken(requested) }) }
             }
             calls.serviceStarted(token)
-        } catch (_: RuntimeException) {
+        } catch (e: RuntimeException) {
+            AppLog.w("Calls", "Foreground call setup failed: " + e.javaClass.simpleName)
             calls.serviceStopped(token)
             stopSelf()
         }
         return START_NOT_STICKY
     }
 
-    @Suppress("DEPRECATION")
-    private fun route(speaker: Boolean) {
-        if (Build.VERSION.SDK_INT >= 31) {
-            if (speaker) {
-                val device = audio.availableCommunicationDevices.find { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-                if (device != null) audio.setCommunicationDevice(device)
-            } else audio.clearCommunicationDevice()
-        } else audio.isSpeakerphoneOn = speaker
-    }
-
     override fun onDestroy() {
         scope.cancel()
         if (hasFocus) {
-            route(false)
-            audio.mode = previousMode
+            runCatching { route?.close() }.onFailure { AppLog.w("Calls", "Audio route cleanup failed") }
+            runCatching { audio.mode = previousMode }.onFailure { AppLog.w("Calls", "Audio mode cleanup failed") }
             audio.abandonAudioFocusRequest(focus)
         }
         calls.serviceStopped(token)
@@ -115,3 +104,8 @@ class CallService : Service() {
         const val CHANNEL = "active_call"
     }
 }
+
+/** Playing media can take focus, including a voice message in this app. It must not hang up. */
+internal fun callAudioFocus(): AudioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+    .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+    .setOnAudioFocusChangeListener { }.build()
