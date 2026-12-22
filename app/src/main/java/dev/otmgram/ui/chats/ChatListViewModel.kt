@@ -22,6 +22,7 @@ import dev.otmgram.data.FolderChat
 import dev.otmgram.data.FolderRepository
 import dev.otmgram.data.MessageRepository
 import dev.otmgram.data.NotificationMode
+import dev.otmgram.data.maskedText
 import dev.otmgram.data.senderName
 import dev.otmgram.data.summary
 import kotlinx.coroutines.Dispatchers
@@ -264,7 +265,7 @@ private fun FolderChat.toItem(strings: Strings) = ChatItem(
             else -> text
         }
     }.orEmpty(),
-    draft = (chat.draftMessage?.content as? TdApi.DraftMessageContentText)?.text?.text?.takeIf { it.isNotBlank() },
+    draft = (chat.draftMessage?.content as? TdApi.DraftMessageContentText)?.text?.maskedText()?.takeIf { it.isNotBlank() },
     date = chat.draftMessage?.date?.takeIf { it > 0 } ?: chat.lastMessage?.date,
     unreadCount = chat.unreadCount,
     unreadMentions = chat.unreadMentionCount,

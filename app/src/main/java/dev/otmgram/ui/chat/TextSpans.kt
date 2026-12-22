@@ -1,5 +1,6 @@
 package dev.otmgram.ui.chat
 
+import dev.otmgram.data.maskRanges
 import org.drinkless.tdlib.TdApi
 
 /** A formatted part of a message's text; offsets in UTF-16 units, as TDLib gives them. */
@@ -26,7 +27,7 @@ sealed interface SpanKind {
 /** The formatting the app shows; mentions, hashtags and the like stay plain text. */
 internal fun TdApi.FormattedText.spans(): List<TextSpan> = entities.orEmpty().mapNotNull { entity ->
     val end = entity.offset + entity.length
-    if (entity.offset < 0 || entity.length <= 0 || end > text.length) return@mapNotNull null
+    if (entity.offset < 0 || end <= entity.offset || end > text.length) return@mapNotNull null
     kindOf(entity.type, text.substring(entity.offset, end))?.let { TextSpan(entity.offset, end, it) }
 }
 
@@ -62,3 +63,18 @@ internal fun safeUrl(url: String): String? {
 }
 
 private val SAFE_SCHEMES = setOf("http", "https", "mailto", "tel")
+
+internal fun List<TextSpan>.concealed(revealed: Set<Int> = emptySet()) =
+    filterIndexed { index, span -> span.kind == SpanKind.Spoiler && index !in revealed }
+
+internal fun TextSpan.overlaps(other: TextSpan) = start < other.end && end > other.start
+
+internal fun String.maskedBy(hidden: List<TextSpan>): String =
+    maskRanges(hidden.map { it.start until it.end })
+
+internal fun List<TextSpan>.visibleUrls(): List<String> {
+    val hidden = concealed()
+    return mapNotNull { span ->
+        (span.kind as? SpanKind.Link)?.url?.takeUnless { hidden.any(span::overlaps) }
+    }
+}

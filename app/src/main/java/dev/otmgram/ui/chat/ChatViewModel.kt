@@ -111,10 +111,11 @@ class ChatViewModel @Inject constructor(
     val header: StateFlow<ChatHeader?> = _header.asStateFlow()
 
     private val itemCache = ItemCache()
+    private val premium = MutableStateFlow(false)
 
     /** Messages, newest first. */
-    val messages: StateFlow<List<MessageItem>> = combine(session.history, _header) { history, header ->
-        history.toItems(isGroup = header?.isGroup == true, strings, itemCache)
+    val messages: StateFlow<List<MessageItem>> = combine(session.history, _header, premium) { history, header, isPremium ->
+        history.toItems(isGroup = header?.isGroup == true, strings, itemCache, isPremium)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Whether the messages shown reach the newest; not after jumping to an older one. */
@@ -319,7 +320,14 @@ class ChatViewModel @Inject constructor(
         action {
             try {
                 val chat = td.send(TdApi.GetChat(chatId))
-                val myId = td.send(TdApi.GetMe()).id
+                val me = td.send(TdApi.GetMe())
+                val myId = me.id
+                premium.value = me.isPremium
+                viewModelScope.launch {
+                    td.updates { it is TdApi.UpdateUser && it.user.id == myId }.collect {
+                        premium.value = (it as TdApi.UpdateUser).user.isPremium
+                    }
+                }
                 val saved = chat.isSavedMessages(myId)
                 _header.value = ChatHeader(
                     title = if (saved) strings.get(R.string.saved_messages) else chat.title,
@@ -548,12 +556,26 @@ class ChatViewModel @Inject constructor(
     }
 
     fun submitChoices(message: MessageItem, selected: Set<Int>) = action {
-        val choices = message.choices?.takeIf { it.enabled } ?: return@action
-        if (choices.tasks) {
-            val done = choices.rows.filter { it.checked }.map { it.id }.toSet()
-            td.send(TdApi.MarkChecklistTasksAsDone(chatId, message.id, (selected - done).toIntArray(), (done - selected).toIntArray()))
-        } else {
-            td.send(TdApi.SetPollAnswer(chatId, message.id, selected.sorted().toIntArray()))
+        // Recheck the latest permissions and task state before sending a delta from the UI.
+        val choices = session.history.value.messages.firstOrNull { it.id == message.id }?.content?.choices(premium.value) ?: return@action
+        val shown = message.choices ?: return@action
+        if (!choices.enabled || !shown.enabled || choices.tasks != shown.tasks) return@action
+        if (choices.rows.associate { it.id to it.checked } != shown.rows.associate { it.id to it.checked }) return@action
+        try {
+            if (choices.tasks) {
+                val done = choices.rows.filter { it.checked }.map { it.id }.toSet()
+                td.send(TdApi.MarkChecklistTasksAsDone(chatId, message.id, (selected - done).toIntArray(), (done - selected).toIntArray()))
+            } else {
+                td.send(TdApi.SetPollAnswer(chatId, message.id, selected.sorted().toIntArray()))
+            }
+        } catch (e: TdException) {
+            notice = strings.get(
+                when {
+                    !choices.tasks -> R.string.poll_failed
+                    e.error.message == "PREMIUM_ACCOUNT_REQUIRED" -> R.string.checklist_premium
+                    else -> R.string.checklist_failed
+                },
+            )
         }
     }
 
@@ -811,7 +833,7 @@ class ChatViewModel @Inject constructor(
             "reply" -> if (props.canBeReplied) reply(item)
             "forward" -> if (props.canBeForwarded) forward(listOf(id))
             "delete" -> if (props.canBeDeletedOnlyForSelf || props.canBeDeletedForAllUsers) {
-                deleting = DeleteRequest(listOf(id), item.text.takeIf { it.isNotEmpty() }, props.canBeDeletedOnlyForSelf, props.canBeDeletedForAllUsers)
+                deleting = DeleteRequest(listOf(id), item.previewText.takeIf { it.isNotEmpty() }, props.canBeDeletedOnlyForSelf, props.canBeDeletedForAllUsers)
             }
         }
     }

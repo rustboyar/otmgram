@@ -69,6 +69,7 @@ import dev.otmgram.core.userMessage
 import dev.otmgram.data.DownloadsFolder
 import dev.otmgram.data.FileRepository
 import dev.otmgram.data.FolderRepository
+import dev.otmgram.data.maskedText
 import dev.otmgram.data.senderName
 import dev.otmgram.di.ApplicationScope
 import dev.otmgram.di.onMain
@@ -350,12 +351,12 @@ class MediaViewerViewModel @Inject constructor(
 
     private fun page(message: TdApi.Message): ViewerPage? = when (val media = message.content) {
         is TdApi.MessagePhoto -> media.photo.sizes.maxByOrNull { it.width }?.let {
-            ViewerPage(message.id, ViewerContent.Photo(it.photo.id, media.photo.minithumbnail?.data), media.caption.text, "photo-${message.id}.jpg" to "image/jpeg")
+            ViewerPage(message.id, ViewerContent.Photo(it.photo.id, media.photo.minithumbnail?.data), media.caption.maskedText(), "photo-${message.id}.jpg" to "image/jpeg")
         }
         is TdApi.MessageVideo -> ViewerPage(
             message.id,
             ViewerContent.Video(media.video.video.id, media.video.thumbnail?.file?.id, media.video.minithumbnail?.data),
-            media.caption.text,
+            media.caption.maskedText(),
             media.video.fileName.ifEmpty { "video-${message.id}.mp4" } to media.video.mimeType.ifEmpty { "video/mp4" },
         )
         // From a profile's shared voice: played full screen, as a square.

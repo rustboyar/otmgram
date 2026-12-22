@@ -8,13 +8,15 @@ import androidx.compose.runtime.setValue
 import dev.otmgram.R
 import dev.otmgram.core.td.TdException
 import dev.otmgram.core.td.TelegramClient
+import dev.otmgram.data.maskedText
 import dev.otmgram.data.senderName
 import dev.otmgram.ui.chat.MessageMedia
-import dev.otmgram.ui.chat.SpanKind
+import dev.otmgram.ui.chat.concealed
 import dev.otmgram.ui.chat.formattedText
 import dev.otmgram.ui.chat.picture
 import dev.otmgram.ui.chat.spans
 import dev.otmgram.ui.chat.toMedia
+import dev.otmgram.ui.chat.visibleUrls
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -175,8 +177,9 @@ internal fun TdApi.Message.toShared(kind: SharedKind, sender: String? = null): S
 /** The message's first link (in its text or caption), with Telegram's preview when it's of that link. */
 private fun TdApi.Message.sharedLink(): SharedItem.Link? {
     val text = content.formattedText() ?: return null
-    val links = text.spans().mapNotNull { (it.kind as? SpanKind.Link)?.url }
-    val preview = (content as? TdApi.MessageText)?.linkPreview
+    val spans = text.spans()
+    val links = spans.visibleUrls()
+    val preview = (content as? TdApi.MessageText)?.linkPreview?.takeIf { spans.concealed().isEmpty() || it.url in links }
     val url = links.firstOrNull() ?: preview?.url ?: return null
     val described = preview?.takeIf { it.url == url || links.isEmpty() }
     val photo = described?.type?.picture()
@@ -186,7 +189,7 @@ private fun TdApi.Message.sharedLink(): SharedItem.Link? {
         date = date,
         url = url,
         title = described?.title?.takeIf { it.isNotBlank() } ?: described?.siteName?.takeIf { it.isNotBlank() } ?: host(url),
-        text = text.text,
+        text = text.maskedText(),
         thumbnailFileId = size?.photo?.id,
         minithumbnail = photo?.minithumbnail?.data,
     )

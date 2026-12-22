@@ -8,16 +8,7 @@ import org.drinkless.tdlib.TdApi
 internal fun TdApi.RichMessage.formatted(strings: Strings): TdApi.FormattedText? =
     RichMessageText(strings).render(this)
 
-/** Previews have no spans to conceal spoilers. */
-internal fun TdApi.FormattedText.richPreview(): String {
-    val hidden = entities.filter { it.type is TdApi.TextEntityTypeSpoiler }
-    val shown = if (hidden.isEmpty()) text else StringBuilder(text).apply {
-        for (entity in hidden) {
-            for (i in entity.offset until entity.offset + entity.length) set(i, '•')
-        }
-    }.toString()
-    return shown.replace('\n', ' ').trim()
-}
+internal fun TdApi.FormattedText.richPreview(): String = maskedText().replace('\n', ' ').trim()
 
 private class RichMessageText(private val strings: Strings) {
     private val out = StringBuilder()

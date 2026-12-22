@@ -77,7 +77,7 @@ data class MessageItem(
     val richPreview: String? = null,
     val choices: Choices? = null,
 ) {
-    val previewText: String get() = richPreview ?: text
+    val previewText: String get() = richPreview ?: text.maskedBy(spans.concealed())
 }
 
 /** The sender of a group message: a person, or a chat posting as itself. */

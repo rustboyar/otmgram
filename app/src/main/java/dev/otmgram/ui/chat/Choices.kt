@@ -1,12 +1,19 @@
 package dev.otmgram.ui.chat
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -21,8 +28,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import dev.otmgram.R
+import dev.otmgram.data.maskedText
 import dev.otmgram.ui.theme.Otm
 import dev.otmgram.ui.theme.OtmType
 import org.drinkless.tdlib.TdApi
@@ -40,31 +52,53 @@ data class Choices(
     val total: Int = 0,
     val explanation: String? = null,
     val description: String? = null,
+    @StringRes val restriction: Int? = null,
 )
 
-internal fun TdApi.MessageContent.choices(): Choices? = when (this) {
+internal fun TdApi.MessageContent.choices(isPremium: Boolean = false): Choices? = when (this) {
     is TdApi.MessagePoll -> poll?.let { p ->
         val quiz = p.type as? TdApi.PollTypeQuiz
         val order = p.optionOrder?.toList().orEmpty().ifEmpty { p.options.indices.toList() }
         val voted = p.options.any { it.isChosen }
+        val closed = p.isClosed || p.voteRestrictionReason is TdApi.PollVoteRestrictionReasonClosed
+        val restriction = when (p.voteRestrictionReason) {
+            is TdApi.PollVoteRestrictionReasonClosed -> null // Shown in the poll header.
+            is TdApi.PollVoteRestrictionReasonCountryRestricted -> R.string.poll_region
+            is TdApi.PollVoteRestrictionReasonMembershipRequired -> R.string.poll_membership
+            is TdApi.PollVoteRestrictionReasonYetUnsent -> R.string.poll_unsent
+            is TdApi.PollVoteRestrictionReasonScheduled -> R.string.poll_scheduled
+            null -> when {
+                closed -> null
+                p.options.any { it.isBeingChosen } -> R.string.poll_pending
+                voted && !p.allowsRevoting -> R.string.poll_final
+                else -> null
+            }
+            else -> R.string.poll_restricted
+        }
         Choices(
             rows = order.map { index ->
                 val option = p.options[index]
-                Choice(index, option.text.text, option.isChosen, option.votePercentage.takeIf { p.canSeeResults }, quiz?.correctOptionIds?.contains(index) == true)
+                Choice(index, option.text.maskedText(), option.isChosen, option.votePercentage.takeIf { p.canSeeResults }, p.canSeeResults && quiz?.correctOptionIds?.contains(index) == true)
             },
-            enabled = !p.isClosed && p.voteRestrictionReason == null && (!voted || p.allowsRevoting) && p.options.none { it.isBeingChosen },
+            enabled = !closed && restriction == null,
+            restriction = restriction,
             multiple = p.allowsMultipleAnswers,
             quiz = quiz != null,
             anonymous = p.isAnonymous,
-            closed = p.isClosed,
+            closed = closed,
             total = p.totalVoterCount,
-            description = description?.text,
-            explanation = quiz?.explanation?.text?.takeIf { voted || p.isClosed },
+            description = description?.maskedText(),
+            explanation = quiz?.explanation?.maskedText()?.takeIf { p.canSeeResults && (voted || closed) },
         )
     }
     is TdApi.MessageChecklist -> Choices(
-        list.tasks.map { Choice(it.id, it.text.text, it.completionDate > 0) },
-        list.canMarkTasksAsDone,
+        list.tasks.map { Choice(it.id, it.text.maskedText(), it.completionDate > 0) },
+        enabled = isPremium && list.canMarkTasksAsDone,
+        restriction = when {
+            !isPremium -> R.string.checklist_premium
+            !list.canMarkTasksAsDone -> R.string.checklist_read_only
+            else -> null
+        },
         tasks = true,
         multiple = true,
     )
@@ -74,8 +108,11 @@ internal fun TdApi.MessageContent.choices(): Choices? = when (this) {
 @Composable
 internal fun ChoicePanel(model: Choices, selecting: Boolean, submit: (Set<Int>) -> Unit) {
     val chosen = model.rows.filter { it.checked }.map { it.id }.toSet()
-    var checked by remember(chosen, model.rows.map { it.id }) { mutableStateOf(chosen) }
+    val ids = model.rows.map { it.id }
+    var checked by remember(chosen, ids, model.enabled) { mutableStateOf(chosen) }
+    var changing by remember(chosen, ids, model.enabled) { mutableStateOf(false) }
     val enabled = model.enabled && !selecting
+    val results = !model.tasks && (!model.enabled || (chosen.isNotEmpty() && !changing))
     Column(Modifier.width(256.dp)) {
         if (!model.tasks) {
             val kind = stringResource(if (model.quiz) R.string.summary_quiz else R.string.kind_poll)
@@ -84,22 +121,41 @@ internal fun ChoicePanel(model: Choices, selecting: Boolean, submit: (Set<Int>) 
             model.description?.takeIf { it.isNotBlank() }?.let { Text(it, color = Otm.InkBody, style = OtmType.Body) }
         }
         model.rows.forEach { choice ->
-            val selected = choice.id in checked
-            val change = if (!enabled) Modifier else Modifier.toggleable(selected, role = if (model.multiple) Role.Checkbox else Role.RadioButton) {
-                val next = if (!model.multiple) setOf(choice.id) else if (selected) checked - choice.id else checked + choice.id
-                if (model.tasks) submit(next) else checked = next
-            }
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).then(change), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (model.multiple) Checkbox(selected, null, enabled = enabled) else RadioButton(selected, null, enabled = enabled)
-                Text((if (choice.correct) "✓ " else "") + choice.text, color = Otm.Ink, style = OtmType.Body, modifier = Modifier.weight(1f))
-                choice.percent?.let { Text("$it%", style = OtmType.Secondary, color = Otm.Slate) }
+            if (results) {
+                ResultRow(choice)
+            } else {
+                val marked = choice.id in checked
+                val change: () -> Unit = {
+                    val next = if (!model.multiple) setOf(choice.id) else if (marked) checked - choice.id else checked + choice.id
+                    if (model.tasks) submit(next) else checked = next
+                }
+                val control = when {
+                    !enabled -> Modifier.semantics(mergeDescendants = true) { toggleableState = ToggleableState(marked) }
+                    model.multiple -> Modifier.toggleable(marked, role = Role.Checkbox) { change() }
+                    else -> Modifier.selectable(marked, role = Role.RadioButton, onClick = change)
+                }
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).then(control), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (model.multiple) Checkbox(marked, null, enabled = enabled) else RadioButton(marked, null, enabled = enabled)
+                    Text(choice.text, color = Otm.Ink, style = OtmType.Body, modifier = Modifier.weight(1f))
+                    choice.percent?.let { Text("$it%", style = OtmType.Secondary, color = Otm.Slate) }
+                }
             }
         }
+        model.restriction?.let { Text(stringResource(it), style = OtmType.Secondary, color = Otm.InkSoft) }
         if (!model.tasks) {
+            if (results && model.rows.none { it.percent != null } && (model.closed || chosen.isNotEmpty())) {
+                Text(stringResource(R.string.poll_hidden), style = OtmType.Secondary, color = Otm.InkSoft)
+            }
             model.explanation?.takeIf { it.isNotBlank() }?.let { Text(it, color = Otm.InkSoft, style = OtmType.Body) }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(pluralStringResource(R.plurals.poll_count, model.total, model.total), color = Otm.InkSoft, style = OtmType.Secondary, modifier = Modifier.weight(1f))
-                if (enabled) {
+                if (changing && enabled) {
+                    TextButton(onClick = { checked = chosen; changing = false }) { Text(stringResource(R.string.cancel)) }
+                } else {
+                    Text(pluralStringResource(R.plurals.poll_count, model.total, model.total), color = Otm.InkSoft, style = OtmType.Secondary, modifier = Modifier.weight(1f))
+                }
+                if (enabled && results) {
+                    TextButton(onClick = { changing = true }) { Text(stringResource(R.string.poll_change)) }
+                } else if (enabled) {
                     val retract = chosen.isNotEmpty() && (chosen == checked || checked.isEmpty())
                     TextButton(onClick = { submit(if (retract) emptySet() else checked) }, enabled = retract || checked.isNotEmpty()) {
                         Text(stringResource(if (retract) R.string.poll_retract else R.string.poll_vote))
@@ -107,5 +163,29 @@ internal fun ChoicePanel(model: Choices, selecting: Boolean, submit: (Set<Int>) 
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ResultRow(choice: Choice) {
+    val accent = if (choice.checked || choice.correct) Otm.SlateDeep else Otm.Ridge
+    Column(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { selected = choice.checked }.padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(choice.text, color = Otm.Ink, style = OtmType.Body, modifier = Modifier.weight(1f))
+            choice.percent?.let { Text("$it%", style = OtmType.Body, color = Otm.SlateDeep) }
+        }
+        choice.percent?.let { percent ->
+            Box(Modifier.fillMaxWidth().height(5.dp).background(Otm.Haze, CircleShape)) {
+                Box(Modifier.fillMaxWidth(percent.coerceIn(0, 100) / 100f).height(5.dp).background(accent, CircleShape))
+            }
+        }
+        val labels = listOfNotNull(
+            if (choice.checked) stringResource(R.string.poll_yours) else null,
+            if (choice.correct) stringResource(R.string.poll_correct) else null,
+        )
+        if (labels.isNotEmpty()) Text(labels.joinToString(" · "), style = OtmType.Secondary, color = Otm.SlateDeep)
     }
 }

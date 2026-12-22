@@ -5,7 +5,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -58,6 +63,72 @@ class MessageBubbleTest {
                 onRetry = onRetry, onDiscard = onDiscard,
             )
         }
+    }
+
+    @Test
+    fun bareEmojiKeepsTheSenderAndReactionInsideTheBubble() {
+        val sticker = MessageMedia.Sticker(7, StickerKind.Video, 100, 100, thumbnailFileId = null)
+        show(item(null, "🔥").copy(senderName = "Maya", animatedEmoji = sticker, reactions = listOf(ReactionChip("🔥", "🔥", 1, true))))
+        val bubble = compose.onNodeWithTag("message-1").fetchSemanticsNode().boundsInRoot
+        val name = compose.onNodeWithText("Maya", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val chip = compose.onNodeWithTag("reaction-🔥").fetchSemanticsNode().boundsInRoot
+        assertTrue(name.left > bubble.left && name.top > bubble.top)
+        assertTrue(chip.left > bubble.left && chip.right < bubble.right && chip.bottom < bubble.bottom)
+    }
+
+    @Test
+    fun selectionDoesNotExposeSpoilerText() {
+        show(item(text = "our secret").copy(spans = listOf(TextSpan(4, 10, SpanKind.Spoiler))), selecting = true)
+        compose.onNodeWithText("our ••••••", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("secret", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun tappingASpoilerRevealsItsOriginalText() {
+        show(item(text = "secret").copy(spans = listOf(TextSpan(0, 6, SpanKind.Spoiler))))
+        compose.onNodeWithText("••••••", useUnmergedTree = true).performTouchInput { click() }
+        compose.onNodeWithText("secret", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun resultsKeepTheVoteAccessibleAfterClosing() {
+        val rows = listOf(Choice(1, "Lake", true, 75), Choice(0, "Forest", false, 25))
+        compose.setContent {
+            OtmgramTheme { ChoicePanel(Choices(rows, enabled = false, closed = true, total = 4), false) { error("Closed poll") } }
+        }
+        compose.onNodeWithText("Lake").assertIsSelected().assertHasNoClickAction()
+        compose.onNodeWithText("Forest").assertIsNotSelected()
+        compose.onNodeWithText("Your vote").assertIsDisplayed()
+        compose.onNodeWithText("75%").assertIsDisplayed()
+        compose.onNodeWithText("Vote").assertDoesNotExist()
+    }
+
+    @Test
+    fun changingAnAnswerUsesTheOriginalOptionId() {
+        val rows = listOf(Choice(1, "Lake", true, 75), Choice(0, "Forest", false, 25))
+        var sent: Set<Int>? = null
+        compose.setContent {
+            OtmgramTheme { ChoicePanel(Choices(rows, enabled = true, total = 4), false) { sent = it } }
+        }
+        compose.onNodeWithText("Change vote").performClick()
+        compose.onNodeWithText("Forest").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertEquals(null, sent) }
+        compose.onNodeWithText("Lake").assertIsSelected()
+        compose.onNodeWithText("Change vote").performClick()
+        compose.onNodeWithText("Forest").performClick()
+        compose.onNodeWithText("Vote").performClick()
+        compose.runOnIdle { assertEquals(setOf(0), sent) }
+    }
+
+    @Test
+    fun readOnlyTasksStayCheckedWithoutAnAction() {
+        val rows = listOf(Choice(1, "Tea", true))
+        compose.setContent {
+            OtmgramTheme { ChoicePanel(Choices(rows, enabled = false, tasks = true, multiple = true, restriction = dev.otmgram.R.string.checklist_premium), false) { error("Read only") } }
+        }
+        compose.onNodeWithText("Tea").assertIsOn().assertHasNoClickAction()
+        compose.onNodeWithText("Telegram Premium", substring = true).assertIsDisplayed()
     }
 
     @Test

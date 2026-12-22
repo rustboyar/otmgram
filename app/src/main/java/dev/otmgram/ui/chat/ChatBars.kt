@@ -206,7 +206,7 @@ internal fun InputBar(
                     val name = message.sender?.name?.takeIf { it.isNotEmpty() } ?: if (message.isOutgoing) stringResource(R.string.reply_to_yourself) else chatTitle
                     Triple(OtmIcons.Reply, stringResource(R.string.reply_to, name), message.previewText.ifEmpty { message.media?.label().orEmpty() })
                 } ?: Triple(OtmIcons.Reply, stringResource(R.string.action_reply), chatTitle)
-                is Composer.Edit -> Triple(OtmIcons.Edit, stringResource(R.string.edit_message), mode.message.text)
+                is Composer.Edit -> Triple(OtmIcons.Edit, stringResource(R.string.edit_message), mode.message.previewText)
             }
             banner?.let { (icon, label, quote) ->
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

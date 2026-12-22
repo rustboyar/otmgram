@@ -4,13 +4,89 @@ import dev.otmgram.R
 import dev.otmgram.core.Strings
 import org.drinkless.tdlib.TdApi
 
-/** Events like "group created", shown as a note instead of a message bubble. */
+/**
+ * TDLib service events (is_service_message_content in MessageContentType.cpp).
+ * Keep individual calls as bubbles so their direction, duration and actions stay available.
+ */
 val TdApi.Message.isService: Boolean
     get() = when (content) {
-        is TdApi.MessageBasicGroupChatCreate, is TdApi.MessageSupergroupChatCreate,
-        is TdApi.MessageChatAddMembers, is TdApi.MessageChatJoinByLink, is TdApi.MessageChatDeleteMember,
-        is TdApi.MessageChatChangeTitle, is TdApi.MessageChatChangePhoto,
-        is TdApi.MessagePinMessage, is TdApi.MessageContactRegistered,
+        is TdApi.MessageBasicGroupChatCreate,
+        is TdApi.MessageBotWriteAccessAllowed,
+        is TdApi.MessageChatAddMembers,
+        is TdApi.MessageChatAddedToCommunity,
+        is TdApi.MessageChatBoost,
+        is TdApi.MessageChatChangePhoto,
+        is TdApi.MessageChatChangeTitle,
+        is TdApi.MessageChatDeleteMember,
+        is TdApi.MessageChatDeletePhoto,
+        is TdApi.MessageChatHasProtectedContentDisableRequested,
+        is TdApi.MessageChatHasProtectedContentToggled,
+        is TdApi.MessageChatJoinByLink,
+        is TdApi.MessageChatJoinByRequest,
+        is TdApi.MessageChatJoinFromCommunity,
+        is TdApi.MessageChatOwnerChanged,
+        is TdApi.MessageChatOwnerLeft,
+        is TdApi.MessageChatRemovedFromCommunity,
+        is TdApi.MessageChatSetBackground,
+        is TdApi.MessageChatSetMessageAutoDeleteTime,
+        is TdApi.MessageChatSetTheme,
+        is TdApi.MessageChatShared,
+        is TdApi.MessageChatUpgradeFrom,
+        is TdApi.MessageChatUpgradeTo,
+        is TdApi.MessageChecklistTasksAdded,
+        is TdApi.MessageChecklistTasksDone,
+        is TdApi.MessageContactRegistered,
+        is TdApi.MessageCustomServiceAction,
+        is TdApi.MessageDirectMessagePriceChanged,
+        is TdApi.MessageForumTopicCreated,
+        is TdApi.MessageForumTopicEdited,
+        is TdApi.MessageForumTopicIsClosedToggled,
+        is TdApi.MessageForumTopicIsHiddenToggled,
+        is TdApi.MessageGameScore,
+        is TdApi.MessageGift,
+        is TdApi.MessageGiftedGrams,
+        is TdApi.MessageGiftedPremium,
+        is TdApi.MessageGiftedStars,
+        is TdApi.MessageGiveawayCompleted,
+        is TdApi.MessageGiveawayCreated,
+        is TdApi.MessageGiveawayPrizeStars,
+        is TdApi.MessageGroupCall,
+        is TdApi.MessageInviteVideoChatParticipants,
+        is TdApi.MessageManagedBotCreated,
+        is TdApi.MessagePaidMessagePriceChanged,
+        is TdApi.MessagePaidMessagesRefunded,
+        is TdApi.MessagePassportDataReceived,
+        is TdApi.MessagePassportDataSent,
+        is TdApi.MessagePaymentRefunded,
+        is TdApi.MessagePaymentSuccessful,
+        is TdApi.MessagePaymentSuccessfulBot,
+        is TdApi.MessagePinMessage,
+        is TdApi.MessagePollOptionAdded,
+        is TdApi.MessagePollOptionDeleted,
+        is TdApi.MessagePremiumGiftCode,
+        is TdApi.MessageProximityAlertTriggered,
+        is TdApi.MessageRefundedUpgradedGift,
+        is TdApi.MessageScreenshotTaken,
+        is TdApi.MessageSuggestBirthdate,
+        is TdApi.MessageSuggestProfilePhoto,
+        is TdApi.MessageSuggestedPostApprovalFailed,
+        is TdApi.MessageSuggestedPostApproved,
+        is TdApi.MessageSuggestedPostDeclined,
+        is TdApi.MessageSuggestedPostPaid,
+        is TdApi.MessageSuggestedPostRefunded,
+        is TdApi.MessageSupergroupChatCreate,
+        is TdApi.MessageTonConnectRequest,
+        is TdApi.MessageTonWalletTransfer,
+        is TdApi.MessageUnpaidMessagesAllowedByLink,
+        is TdApi.MessageUpgradedGift,
+        is TdApi.MessageUpgradedGiftPurchaseOffer,
+        is TdApi.MessageUpgradedGiftPurchaseOfferRejected,
+        is TdApi.MessageUsersShared,
+        is TdApi.MessageVideoChatEnded,
+        is TdApi.MessageVideoChatScheduled,
+        is TdApi.MessageVideoChatStarted,
+        is TdApi.MessageWebAppDataReceived,
+        is TdApi.MessageWebAppDataSent,
         -> true
         else -> false
     }
@@ -21,9 +97,9 @@ fun TdApi.Message.summary(strings: Strings): String = content.summary(strings, i
 fun TdApi.MessageContent.summary(strings: Strings, outgoing: Boolean? = null): String {
     fun kind(id: Int) = strings.get(id)
     fun withCaption(kind: String, caption: TdApi.FormattedText) =
-        if (caption.text.isEmpty()) kind else strings.get(R.string.summary_with_caption, kind, caption.text)
+        if (caption.text.isEmpty()) kind else strings.get(R.string.summary_with_caption, kind, caption.maskedText())
     return when (val content = this) {
-        is TdApi.MessageText -> content.text.text
+        is TdApi.MessageText -> content.text.maskedText()
         is TdApi.MessageRichMessage -> content.message.formatted(strings)?.richPreview() ?: kind(R.string.summary_rich_message)
         is TdApi.MessageAnimatedEmoji -> content.emoji
         is TdApi.MessagePhoto -> withCaption(kind(R.string.summary_photo), content.caption)
@@ -39,8 +115,8 @@ fun TdApi.MessageContent.summary(strings: Strings, outgoing: Boolean? = null): S
         is TdApi.MessageCall -> content.callSummary(strings, outgoing)
         is TdApi.MessageDice -> content.emoji + if (content.value > 0) " ${content.value}" else ""
         is TdApi.MessageStakeDice -> kind(R.string.summary_dice) + " ${content.value}"
-        is TdApi.MessagePoll -> content.poll?.question?.text?.takeIf { it.isNotBlank() } ?: kind(R.string.kind_poll)
-        is TdApi.MessageChecklist -> content.list.title.text.ifBlank { kind(R.string.kind_checklist) }
+        is TdApi.MessagePoll -> content.poll?.question?.maskedText()?.takeIf { it.isNotBlank() } ?: kind(R.string.kind_poll)
+        is TdApi.MessageChecklist -> content.list.title.maskedText().ifBlank { kind(R.string.kind_checklist) }
         is TdApi.MessageGame -> content.game.title.ifBlank { kind(R.string.kind_game) }
         is TdApi.MessageVenue -> content.venue.title.ifBlank { kind(R.string.summary_venue) }
         is TdApi.MessagePaidMedia -> withCaption(kind(R.string.kind_paid_media), content.caption)
@@ -188,18 +264,18 @@ private fun TdApi.MessageSender.id(): Long? = when (this) {
 /** What a message from a push notification is, when TDLib knows only that much yet. */
 fun TdApi.PushMessageContent.summary(strings: Strings): String {
     fun kind(id: Int) = strings.get(id)
-    fun withCaption(kind: String, caption: String) = if (caption.isEmpty()) kind else strings.get(R.string.summary_with_caption, kind, caption)
+    // Push-only payloads lack entities. Wait for the full message before showing text or captions.
     return when (val content = this) {
-        is TdApi.PushMessageContentPoll -> content.question.ifBlank { kind(R.string.kind_poll) }
-        is TdApi.PushMessageContentChecklist -> content.title.ifBlank { kind(R.string.kind_checklist) }
+        is TdApi.PushMessageContentPoll -> kind(R.string.kind_poll)
+        is TdApi.PushMessageContentChecklist -> kind(R.string.kind_checklist)
         is TdApi.PushMessageContentGame -> content.title.ifBlank { kind(R.string.kind_game) }
-        is TdApi.PushMessageContentText -> content.text
-        is TdApi.PushMessageContentPhoto -> withCaption(kind(R.string.summary_photo), content.caption)
-        is TdApi.PushMessageContentVideo -> withCaption(kind(R.string.summary_video), content.caption)
+        is TdApi.PushMessageContentText -> kind(R.string.kind_hidden)
+        is TdApi.PushMessageContentPhoto -> kind(R.string.summary_photo)
+        is TdApi.PushMessageContentVideo -> kind(R.string.summary_video)
         is TdApi.PushMessageContentVoiceNote -> kind(R.string.summary_voice)
         is TdApi.PushMessageContentVideoNote -> kind(R.string.summary_video_note)
         is TdApi.PushMessageContentSticker -> listOf(content.emoji, kind(R.string.summary_sticker)).filter { it.isNotEmpty() }.joinToString(" ")
-        is TdApi.PushMessageContentAnimation -> withCaption(kind(R.string.summary_gif), content.caption)
+        is TdApi.PushMessageContentAnimation -> kind(R.string.summary_gif)
         is TdApi.PushMessageContentDocument -> content.document?.fileName?.takeIf { it.isNotEmpty() } ?: kind(R.string.summary_file)
         is TdApi.PushMessageContentAudio -> kind(R.string.summary_audio)
         is TdApi.PushMessageContentLocation -> kind(if (content.isLive) R.string.summary_live_location else R.string.summary_location)

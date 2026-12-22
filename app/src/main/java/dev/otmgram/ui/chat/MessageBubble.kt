@@ -326,12 +326,12 @@ private fun Bubble(
             .testTag("message-${message.id}")
             .padding(
                 horizontal = when {
-                    bare -> 0.dp
+                    bare -> 6.dp
                     framed -> 5.dp
                     else -> 12.dp
                 },
                 vertical = when {
-                    bare -> 0.dp
+                    bare -> 4.dp
                     framed -> 5.dp
                     else -> 8.dp
                 },
@@ -370,15 +370,15 @@ private fun Bubble(
             )
         } else if (message.text.isNotEmpty()) {
             val context = LocalContext.current
-            var revealed by rememberSaveable(message.id) { mutableStateOf(emptySet<Int>()) }
+            var revealed by remember(message.id, message.text, message.spans) { mutableStateOf(emptySet<Int>()) }
             var confirmLink by rememberSaveable { mutableStateOf<String?>(null) }
             // Built again only when what it shows changes, not on every redraw of the bubble.
             val palette = Otm
             val text = remember(palette, message.text, message.spans, selecting, highlight, revealed) {
                 messageText(
                     palette, message.text,
-                    // While selecting, taps select: no links.
-                    if (selecting) message.spans.filter { it.kind !is SpanKind.Link && it.kind != SpanKind.Spoiler } else message.spans,
+                    message.spans,
+                    selecting,
                     highlight,
                     revealed,
                     onReveal = { revealed = revealed + it },
@@ -629,17 +629,21 @@ private fun Modifier.onLongPressFirst(onLongPress: () -> Unit) = pointerInput(on
 /** [text] with its links and formatting, spoilers hidden until tapped, and search matches. */
 private fun messageText(
     palette: dev.otmgram.ui.theme.Palette,
-    text: String,
+    original: String,
     spans: List<TextSpan>,
+    selecting: Boolean,
     highlight: Highlight?,
     revealed: Set<Int>,
     onReveal: (Int) -> Unit,
     onLink: (SpanKind.Link) -> Unit,
 ): AnnotatedString = buildAnnotatedString {
+    // Mask the annotated string itself, including its accessibility text.
+    val hidden = spans.concealed(revealed)
+    val text = original.maskedBy(hidden)
     var cursor = 0
     for (span in spans.sortedBy { it.start }) {
         val emoji = span.kind as? SpanKind.Emoji ?: continue
-        if (span.start < cursor || spans.any { it.kind == SpanKind.Spoiler && it.start < span.end && it.end > span.start }) continue
+        if (span.start < cursor || hidden.any(span::overlaps)) continue
         append(text, cursor, span.start)
         appendInlineContent(emoji.id.toString(), text.substring(span.start, span.end))
         cursor = span.end
@@ -648,7 +652,7 @@ private fun messageText(
     spans.forEachIndexed { i, span ->
         when (val kind = span.kind) {
             is SpanKind.Emoji -> Unit
-            is SpanKind.Link -> addLink(
+            is SpanKind.Link -> if (!selecting && hidden.none(span::overlaps)) addLink(
                 LinkAnnotation.Clickable("link", TextLinkStyles(SpanStyle(color = palette.SlateDeep, textDecoration = TextDecoration.Underline))) { onLink(kind) },
                 span.start,
                 span.end,
@@ -660,7 +664,7 @@ private fun messageText(
             SpanKind.Spoiler -> if (i !in revealed) {
                 // A solid bar until tapped.
                 addStyle(SpanStyle(color = palette.InkSoft, background = palette.InkSoft), span.start, span.end)
-                addLink(LinkAnnotation.Clickable("spoiler") { onReveal(i) }, span.start, span.end)
+                if (!selecting) addLink(LinkAnnotation.Clickable("spoiler") { onReveal(i) }, span.start, span.end)
             }
         }
     }

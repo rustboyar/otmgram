@@ -12,12 +12,16 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 - Pinch the camera preview to zoom before or while recording a video circle. Tap the zoom level to reset.
 
 ### Changed
+- Voted and closed polls show result bars when Telegram makes results available. Your answers are marked for screen readers too. If you can’t vote, the poll explains why.
+- Checklists are read-only unless you have Telegram Premium and permission to update the tasks.
 - Incoming notifications omit the caller’s name even when the phone is unlocked. Open the call screen to see who is calling.
 - The video call preview keeps the camera switch without a front or rear camera label.
 - Tap a gallery tile to preview it without selecting it. You can play a video, select the item, or send a single photo directly from the preview.
 - Apply keeps an edit. Style opens text formatting. Filters, Reset and text Size each have distinct icons, and the gallery menu groups folders under Albums.
 
 ### Fixed
+- Spoilers stay hidden in replies, chat previews, notifications and message selection. A notification without formatting shows the message type until the full message arrives.
+- Sender names and chips have more room around stickers, video circles and animated emoji. Events such as group photo removal now appear as service notes.
 - Calls prefer connected headphones. Video keeps the screen awake while visible. On supported phones, the display turns off at your ear during voice calls.
 - A dropped call shows “Call disconnected” even when minimized. If you deny microphone or camera access, the call screen offers a shortcut to Settings.
 - A failed send keeps the unsent items, edits and caption in the preview. If an item can’t be prepared, you can replace it in place.

@@ -6,6 +6,7 @@ import dev.otmgram.data.ChatHistory
 import dev.otmgram.data.eventNote
 import dev.otmgram.data.formatted
 import dev.otmgram.data.isService
+import dev.otmgram.data.preview
 import dev.otmgram.data.richPreview
 import dev.otmgram.data.summary
 import dev.otmgram.data.toSticker
@@ -55,7 +56,7 @@ internal class ItemCache {
     }
 }
 
-internal fun ChatHistory.toItems(isGroup: Boolean, strings: Strings, cache: ItemCache = ItemCache()): List<MessageItem> {
+internal fun ChatHistory.toItems(isGroup: Boolean, strings: Strings, cache: ItemCache = ItemCache(), isPremium: Boolean = false): List<MessageItem> {
     val byId = messages.associateBy { it.id }
     // Each message's day, once: it's asked about up to three times per message.
     val zone = ZoneId.systemDefault()
@@ -72,6 +73,7 @@ internal fun ChatHistory.toItems(isGroup: Boolean, strings: Strings, cache: Item
                 text = when {
                     message.isService || message.content is TdApi.MessageCall -> null // Actor or direction comes from the message.
                     rich != null -> rich.text
+                    message.content is TdApi.MessageText -> formatted?.text.orEmpty()
                     media != null -> message.content.caption()
                     else -> message.summary(strings)
                 },
@@ -102,7 +104,7 @@ internal fun ChatHistory.toItems(isGroup: Boolean, strings: Strings, cache: Item
             replyTo = (message.replyTo as? TdApi.MessageReplyToMessage)?.let { replyTo ->
                 val replied = if (replyTo.chatId == message.chatId) byId[replyTo.messageId] ?: repliedMessages[replyTo.messageId] else null
                 val quote = replyTo.quote?.let {
-                    it.text?.text?.takeIf(String::isNotBlank) ?: it.richTexts?.takeIf { texts -> texts.isNotEmpty() }?.let { texts ->
+                    it.preview((replied?.content ?: replyTo.content)?.formattedText())?.takeIf(String::isNotBlank) ?: it.richTexts?.takeIf { texts -> texts.isNotEmpty() }?.let { texts ->
                         TdApi.RichMessage(arrayOf(TdApi.PageBlockParagraph(TdApi.RichTexts(texts))), false, true).formatted(strings)?.richPreview()
                     }
                 }
@@ -118,7 +120,7 @@ internal fun ChatHistory.toItems(isGroup: Boolean, strings: Strings, cache: Item
             text = parts.text ?: if (message.isService) message.eventNote(strings) { senderNames[it] } else message.summary(strings),
             media = media,
             animatedEmoji = parts.animatedEmoji,
-            choices = message.content.choices(),
+            choices = message.content.choices(isPremium),
             richPreview = parts.richPreview,
             isMediaPlaceholder = media == null && parts.richPreview == null && message.content !is TdApi.MessageText && message.content !is TdApi.MessageAnimatedEmoji && !message.isService,
             spans = parts.spans,

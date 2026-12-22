@@ -22,7 +22,7 @@ Telegram.
 
 ## New in 0.9.0
 
-- Polls, quizzes, interactive checklists, inline custom emoji and selected text in replies
+- Polls and quizzes with results, checklists (mark tasks with Telegram Premium and permission), inline custom emoji and selected text in replies
 - Video streaming with seeking, photo edits, voice previews and a share target in Android
 - Day, Evening and System in Settings → Appearance
 - Search by sender or attachment type, jump to a date, bookmark a message on this device or put a conversation on the home screen

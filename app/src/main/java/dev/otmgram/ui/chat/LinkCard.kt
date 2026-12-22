@@ -49,8 +49,10 @@ data class LinkCard(
 
 /** The first media link of a text message, if it has one. */
 internal fun TdApi.MessageText.linkCard(): LinkCard? {
-    val preview = linkPreview
-    val urls = listOfNotNull(preview?.url) + text.spans().mapNotNull { (it.kind as? SpanKind.Link)?.url }
+    val spans = text.spans()
+    val links = spans.visibleUrls()
+    val preview = linkPreview?.takeIf { spans.concealed().isEmpty() || it.url in links }
+    val urls = listOfNotNull(preview?.url) + links
     val link = urls.firstNotNullOfOrNull(MediaLink::parse) ?: return null
     // The preview may be of another link of the message.
     val described = preview?.takeIf { MediaLink.parse(it.url)?.let { p -> p.site == link.site && p.id == link.id } == true }
