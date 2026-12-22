@@ -53,7 +53,7 @@ class OutgoingQueue<T : Any>(
         private set
 
     /** The share's caption belongs to its preview. Cancelling leaves the chat draft untouched. */
-    private var sharedText by mutableStateOf("")
+    private var sharedText by mutableStateOf<String?>(null)
 
     fun previewShare(items: List<T>, text: String, visual: Boolean) {
         sharedText = text
@@ -64,7 +64,11 @@ class OutgoingQueue<T : Any>(
         } else pickFiles(items)
     }
 
-    fun initialCaption(draft: String): String = listOf(draft, sharedText).filter(String::isNotBlank).joinToString("\n")
+    fun initialCaption(draft: String): String = sharedText ?: draft
+
+    /** Shared captions never consume a chat's existing text or reply, even after a retry. */
+    fun caption(value: String, composer: DraftComposer): AttachmentCaption =
+        if (sharedText != null) AttachmentCaption(TdApi.FormattedText(value, emptyArray())) else composer.takeCaption(value)
 
     fun openGallery() {
         draft = MediaDraft(onItemsChanged = ::estimateSelection)
@@ -118,9 +122,9 @@ class OutgoingQueue<T : Any>(
 
     fun sendFiles(caption: AttachmentCaption) {
         val items = files
-        sharedText = ""
-        files = emptyList()
-        sendScope.launch { sendItems(items, caption, prepare = prepareFile) }
+        val shared = sharedText != null
+        cancelFiles()
+        sendScope.launch { sendItems(items, caption, sharedFiles = shared, prepare = prepareFile) }
     }
 
     private suspend fun sendItems(
@@ -128,6 +132,7 @@ class OutgoingQueue<T : Any>(
         caption: AttachmentCaption,
         selection: MediaDraft<T>? = null,
         asFiles: Boolean = false,
+        sharedFiles: Boolean = false,
         prepare: suspend (T, TdApi.FormattedText) -> TdApi.InputMessageContent,
     ) {
         val accepted = mutableSetOf<Int>()
@@ -137,6 +142,9 @@ class OutgoingQueue<T : Any>(
                 draft = selection
                 val failedItem = selection.preparingItem?.let { items.getOrNull(it - 1) }
                 selection.retryUnsent(accepted, caption.text.text, failedItem, asFiles)
+            } else if (sharedFiles && draft == null && files.isEmpty()) {
+                sharedText = if (0 in accepted) "" else caption.text.text
+                files = items.filterIndexed { index, _ -> index !in accepted }
             }
         }) {
             val contents = items.mapIndexed { index, item ->
@@ -152,13 +160,13 @@ class OutgoingQueue<T : Any>(
     }
 
     fun cancelMedia() {
-        sharedText = ""
+        sharedText = null
         draft = null
         estimateSelection(emptyList())
     }
 
     fun cancelFiles() {
-        sharedText = ""
+        sharedText = null
         files = emptyList()
     }
 

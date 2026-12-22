@@ -86,6 +86,7 @@ object OtmIcons {
     val Offline = stroke("Offline", "M12 3a9 9 0 1 0 9 9", width = 2.2f)
     val More = fill("More", circle(12f, 5f, 1.8f), circle(12f, 12f, 1.8f), circle(12f, 19f, 1.8f))
     val Play = fill("Play", "M7 4.5l13 7.5-13 7.5z")
+    val Stop = fill("Stop", "M5 5h14v14H5z")
     val Pause = fill("Pause", "M6 4h4v16H6zM14 4h4v16h-4z")
 }
 

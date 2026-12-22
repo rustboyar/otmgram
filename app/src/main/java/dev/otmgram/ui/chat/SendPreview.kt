@@ -29,6 +29,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,10 +67,12 @@ import dev.otmgram.ui.theme.DialogTags
 import dev.otmgram.ui.theme.FullScreenDialog
 import dev.otmgram.ui.theme.IconBtn
 import dev.otmgram.ui.theme.Otm
+import dev.otmgram.ui.theme.OtmDialog
 import dev.otmgram.ui.theme.OtmIcons
 import dev.otmgram.ui.theme.OtmType
 import dev.otmgram.ui.theme.PillField
 import dev.otmgram.ui.theme.ProseKeyboard
+import dev.otmgram.ui.theme.TextAction
 import dev.otmgram.ui.theme.paper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -259,4 +262,50 @@ private fun SendPreview(
             }
         }
     }
+}
+
+/** A share is a proposed message. The destination chat's composer is never involved. */
+@Composable
+internal fun SharedTextPreview(
+    recipient: String,
+    initial: String,
+    sending: Boolean,
+    failed: Boolean,
+    onSend: (String) -> Unit,
+    onChangeChat: () -> Unit,
+) {
+    var text by rememberSaveable { mutableStateOf(initial) }
+    OtmDialog(
+        title = stringResource(R.string.share_message, recipient),
+        onDismiss = { if (!sending) onChangeChat() },
+        dismissLabel = stringResource(R.string.share_change),
+        content = {
+            PillField(
+                value = text,
+                onValueChange = { if (!sending) text = it },
+                modifier = Modifier.fillMaxWidth().testTag("sharedText"),
+                maxLines = 8,
+                bordered = true,
+                placeholder = stringResource(R.string.composer_message),
+            )
+            if (failed) Text(stringResource(R.string.share_send_failed), style = OtmType.Secondary, color = Otm.Error)
+        },
+        confirm = {
+            if (sending) CircularProgressIndicator(Modifier.size(24.dp)) else TextAction(
+                stringResource(R.string.send), { onSend(text) }, enabled = recipient.isNotBlank() && text.isNotBlank(),
+            )
+        },
+    )
+}
+
+@Composable
+internal fun ShareProgress(item: Int, total: Int, failed: Boolean, onRetry: () -> Unit, onChangeChat: () -> Unit) {
+    OtmDialog(
+        title = if (failed) stringResource(R.string.share_failed) else stringResource(R.string.share_preparing) + " " + item.coerceAtLeast(1) + "/" + total,
+        onDismiss = onChangeChat,
+        dismissLabel = stringResource(R.string.share_change),
+        confirm = {
+            if (failed) TextAction(stringResource(R.string.retry), onRetry) else CircularProgressIndicator(Modifier.size(24.dp))
+        },
+    )
 }

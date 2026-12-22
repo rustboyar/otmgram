@@ -3,6 +3,7 @@ package dev.otmgram.ui.chat
 import android.annotation.SuppressLint
 import android.net.Uri
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -49,6 +50,7 @@ import dev.otmgram.data.summary
 import dev.otmgram.di.ApplicationScope
 import dev.otmgram.di.onMain
 import dev.otmgram.ui.ChatRoute
+import dev.otmgram.ui.IncomingShare
 import dev.otmgram.ui.ProfileRoute
 import dev.otmgram.ui.format.lastSeen
 import dev.otmgram.ui.format.sendsAt
@@ -131,17 +133,51 @@ class ChatViewModel @Inject constructor(
     /** The film photos were last sent with, offered first. */
     val lastFilm: StateFlow<FilmLook.Stock?> = appSettings.lastFilm.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val draftLoaded = kotlinx.coroutines.CompletableDeferred<Unit>()
+    private var sharedFiles: Map<Uri, File> = emptyMap()
+    private var shareConfirmed = false
+    var copyingItem by mutableIntStateOf(0)
+        private set
+    var shareFailed by mutableStateOf(false)
+        private set
+    var sendingSharedText by mutableStateOf(false)
+        private set
 
-    fun reviewShare(share: dev.otmgram.ui.IncomingShare) {
-        viewModelScope.launch {
-            draftLoaded.await()
-            if (share.items.isEmpty()) {
-                type(listOf(composer.text, share.text).filter(String::isNotBlank).joinToString("\n"))
-            } else {
-                outgoing.previewShare(share.items, share.text, outgoingMedia.allVisual(share.items))
+    fun reviewShare(share: IncomingShare) {
+        if (share.items.isEmpty() || copyingItem != 0 || sharedFiles.isNotEmpty()) return
+        copyingItem = 1
+        shareFailed = false
+        viewModelScope.launchLogged(TAG, onError = { shareFailed = true }) {
+            try {
+                sharedFiles = outgoingMedia.stageShare(share.items) { copyingItem = it }
+                val items = sharedFiles.keys.toList()
+                outgoing.previewShare(items, share.text, outgoingMedia.allVisual(items))
+            } finally {
+                copyingItem = 0
             }
         }
+    }
+
+    fun sendSharedText(value: String) {
+        if (sendingSharedText || value.isBlank()) return
+        sendingSharedText = true
+        shareFailed = false
+        lasting.launchLogged(TAG, onError = { shareFailed = true }) {
+            try {
+                // This send deliberately leaves Telegram's existing draft intact.
+                messageRepository.sendText(chatId, value)
+                sharedTextSent = true
+            } finally {
+                sendingSharedText = false
+            }
+        }
+    }
+
+    var sharedTextSent by mutableStateOf(false)
+        private set
+
+    private fun attachmentCaption(caption: String): AttachmentCaption {
+        if (sharedFiles.isNotEmpty()) shareConfirmed = true
+        return outgoing.caption(caption, composer)
     }
 
     fun sendMedia(caption: String, quality: SendQuality, asFiles: Boolean) {
@@ -149,13 +185,13 @@ class ChatViewModel @Inject constructor(
         if (draft.items.isEmpty() || outgoing.preparing) return
         mentions.dismiss()
         val film = draft.items.mapNotNull { draft.edits[it]?.film }.lastOrNull()
-        outgoing.sendMedia(composer.takeCaption(caption), quality, asFiles)
+        outgoing.sendMedia(attachmentCaption(caption), quality, asFiles)
         if (!asFiles && film != null) lasting.launch { appSettings.setLastFilm(film) }
     }
 
     fun sendFiles(caption: String) {
         mentions.dismiss()
-        outgoing.sendFiles(composer.takeCaption(caption))
+        outgoing.sendFiles(attachmentCaption(caption))
     }
 
     /** Voice message being played, anywhere in the app. */
@@ -305,8 +341,8 @@ class ChatViewModel @Inject constructor(
         viewModelScope,
         lasting,
         estimate = outgoingMedia::estimate,
-        prepareMedia = outgoingMedia::fromGallery,
-        prepareFile = outgoingMedia::document,
+        prepareMedia = { uri, caption, quality, edits -> outgoingMedia.fromGallery(uri, caption, quality, edits, sharedFiles[uri]) },
+        prepareFile = { uri, caption -> outgoingMedia.document(uri, caption, sharedFiles[uri]) },
         send = session::sendMedia,
         onError = ::attachmentError,
     )
@@ -343,7 +379,6 @@ class ChatViewModel @Inject constructor(
                     },
                 )
                 composer.restore(chat.draftMessage) { id -> messages.value.find { it.id == id } }
-                draftLoaded.complete(Unit)
                 composer.pendingReplyId?.let(::showDraftReply)
                 if (chat.unreadCount > 0) unreadMark = UnreadMark(chat.lastReadInboxMessageId, chat.unreadCount)
                 // A message to open at (found in a search): around it, marked for a moment.
@@ -371,7 +406,6 @@ class ChatViewModel @Inject constructor(
                     openAt = session.history.value.messages.filter { it.id > chat.lastReadInboxMessageId }.minOfOrNull { it.id }
                 }
             } finally {
-                draftLoaded.complete(Unit)
                 // Nothing to open at (or it failed): mark what's on screen as usual.
                 if (openAt == null && openPosition == null && scrollTarget == null) positioned = true
             }
@@ -620,6 +654,10 @@ class ChatViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        // Once confirmed these are outgoing files. Preparation and TDLib uploads outlive the chat.
+        if (!shareConfirmed && sharedFiles.isNotEmpty()) {
+            lasting.launch(Dispatchers.IO) { outgoingMedia.discardShare(sharedFiles.values) }
+        }
         composer.save()
         if (voiceRecorder.state.value != null || review != null) cancelVoice()
     }

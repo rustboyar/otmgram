@@ -110,7 +110,7 @@ import kotlin.math.abs
 fun ChatScreen(
     resultsHandle: SavedStateHandle,
     share: IncomingShare?,
-    onShareReviewed: () -> Unit,
+    onShareSent: () -> Unit,
     onBack: () -> Unit,
     onOpenMedia: (chatId: Long, messageId: Long) -> Unit,
     onRecordVideoNote: (chatId: Long, replyId: Long?) -> Unit,
@@ -121,10 +121,7 @@ fun ChatScreen(
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(resultsHandle) {
-        if (share != null) {
-            onShareReviewed()
-            viewModel.reviewShare(share)
-        }
+        if (share != null) viewModel.reviewShare(share)
         kotlinx.coroutines.coroutineScope {
             launch { resultsHandle.collectViewerActions(viewModel::viewerAction) }
             resultsHandle.getStateFlow("sentReply", 0L).collect { id ->
@@ -153,6 +150,15 @@ fun ChatScreen(
     val clipboard = LocalClipboard.current
     val title = header?.title.orEmpty()
 
+    var discardVoice by rememberSaveable { mutableStateOf(false) }
+    val hasVoice = recording != null || viewModel.review != null
+    BackHandler(enabled = hasVoice) { discardVoice = true }
+    if (discardVoice && hasVoice) {
+        DiscardRecording(onKeep = { discardVoice = false }, onDiscard = {
+            discardVoice = false
+            viewModel.cancelVoice()
+        })
+    }
     BackHandler(enabled = selecting, onBack = viewModel.selection::clear)
     BackHandler(enabled = searching && !selecting, onBack = search::close)
 
@@ -342,7 +348,7 @@ fun ChatScreen(
                     BarMode.Chat -> ScreenBar(
                         title = title,
                         subtitle = header?.subtitle,
-                        onBack = onBack,
+                        onBack = { if (hasVoice) discardVoice = true else onBack() },
                         leading = header?.let { h ->
                             { ChatAvatar(viewModel.chatId, h.title, h.photoFileId, h.minithumbnail, size = 38.dp, savedMessages = h.isSavedMessages) }
                         },
@@ -511,12 +517,12 @@ fun ChatScreen(
                     }
                 }
                 searching -> FindStepper(results, search.index, emptyQuery = search.query.isNullOrBlank() && search.filter == SearchFilter(), onStep = search::step)
-                current != null -> RecordingBar(current, onCancel = viewModel::cancelVoice, onSend = viewModel::sendVoice, onReview = viewModel::reviewVoice)
+                current != null -> RecordingBar(current, onCancel = { discardVoice = true }, onSend = viewModel::sendVoice, onReview = viewModel::reviewVoice)
                 viewModel.review != null -> RecordingPreview(
                     viewModel.review?.duration ?: 0,
                     audioState.value?.let { it.fileId == -1 && it.isPlaying } == true,
                     viewModel::listen,
-                    viewModel::cancelVoice,
+                    { discardVoice = true },
                     viewModel::sendVoice,
                 )
                 else -> ComposerPanels(
@@ -593,15 +599,39 @@ fun ChatScreen(
             onDismiss = { choosingLocation = false },
         )
     }
+    if (share != null) {
+        when {
+            viewModel.sharedTextSent -> LaunchedEffect(Unit) { onShareSent() }
+            share.items.isEmpty() -> SharedTextPreview(
+                title, share.text, viewModel.sendingSharedText, viewModel.shareFailed,
+                onSend = viewModel::sendSharedText, onChangeChat = onBack,
+            )
+            outgoing.files.isEmpty() && outgoing.draft == null -> ShareProgress(
+                viewModel.copyingItem, share.items.size, viewModel.shareFailed,
+                onRetry = { viewModel.reviewShare(share) }, onChangeChat = onBack,
+            )
+        }
+    }
     if (outgoing.files.isNotEmpty()) {
-        FilesPreviewScreen(outgoing.files, title, outgoing.initialCaption(viewModel.composer.initialCaption), onSend = viewModel::sendFiles, onDismiss = outgoing::cancelFiles)
+        FilesPreviewScreen(
+            outgoing.files, title, outgoing.initialCaption(viewModel.composer.initialCaption),
+            onSend = { caption ->
+                viewModel.sendFiles(caption)
+                if (share != null) onShareSent()
+            },
+            onDismiss = { if (share != null) onBack() else outgoing.cancelFiles() },
+        )
     }
     outgoing.draft?.let { draft ->
         val quality by viewModel.sendQuality.collectAsStateWithLifecycle()
         MediaPreviewScreen(
             draft, title, quality, outgoing.sizes,
             initialCaption = outgoing.initialCaption(viewModel.composer.initialCaption),
-            onSend = viewModel::sendMedia, onDismiss = outgoing::cancelMedia,
+            onSend = { caption, target, asFiles ->
+                viewModel.sendMedia(caption, target, asFiles)
+                if (share != null) onShareSent()
+            },
+            onDismiss = { if (share != null) onBack() else outgoing.cancelMedia() },
             films = viewModel.films,
             lastFilm = viewModel.lastFilm.collectAsStateWithLifecycle().value,
             onAdd = gallery,

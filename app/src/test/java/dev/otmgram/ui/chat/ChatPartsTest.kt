@@ -238,6 +238,28 @@ class ChatPartsTest {
     // Sending
 
     @Test
+    fun `shared files keep chat drafts private and retry only outstanding items`() = runTest {
+        val composer = DraftComposer(backgroundScope, "private draft", {}, { error("Unexpected draft update") }, { _, _, _ -> }, {})
+        val queue = OutgoingQueue<String>(
+            backgroundScope, backgroundScope,
+            estimate = { SizeEstimate(0, 0, 0) },
+            prepareMedia = { _, _, _, _ -> null },
+            prepareFile = { _, _ -> TdApi.InputMessageDocument() },
+            send = { _, _, accepted -> accepted(0); error("Offline") },
+            onError = {},
+        )
+        queue.previewShare(listOf("a", "b", "c"), "shared", visual = false)
+        val caption = queue.caption("edited", composer)
+        assertEquals("edited", caption.text.text)
+        assertNull(caption.replyTo)
+        queue.sendFiles(caption)
+        runCurrent()
+        assertEquals(listOf("b", "c"), queue.files)
+        assertEquals("", queue.initialCaption(composer.text))
+        assertEquals("private draft", composer.text)
+    }
+
+    @Test
     fun `an album gets the caption on its first item only`() = runTest {
         val captions = mutableListOf<String>()
         val prepared = mutableListOf<Pair<String, Int>>()
@@ -259,7 +281,7 @@ class ChatPartsTest {
             onError = {},
         )
         queue.previewShare(listOf("a"), "shared", visual = false)
-        assertEquals("draft\nshared", queue.initialCaption("draft"))
+        assertEquals("shared", queue.initialCaption("draft"))
         queue.cancelFiles()
         assertEquals("draft", queue.initialCaption("draft"))
         queue.pickMedia(listOf("a", "b"))

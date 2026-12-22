@@ -10,7 +10,7 @@ import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSpec
 import dev.otmgram.core.td.TdException
 import dev.otmgram.core.td.TelegramClient
-import dev.otmgram.data.FileRepository
+import dev.otmgram.data.FileTransfers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.drinkless.tdlib.TdApi
@@ -18,8 +18,8 @@ import java.io.IOException
 import java.io.InterruptedIOException
 
 /** Media3 calls these methods on its loader thread. Seeking opens a new byte range. */
-internal class TelegramVideoSource(td: TelegramClient, fileId: Int) : BaseDataSource(true) {
-    private val reader = TelegramVideoReader(td, fileId)
+internal class TelegramVideoSource(td: TelegramClient, fileId: Int, transfers: FileTransfers) : BaseDataSource(true) {
+    private val reader = TelegramVideoReader(td, fileId, transfers)
     private var opened: Uri? = null
 
     override fun getUri(): Uri? = opened
@@ -48,7 +48,7 @@ internal class TelegramVideoSource(td: TelegramClient, fileId: Int) : BaseDataSo
 }
 
 /** Holds one bounded window per player. Each seek drops unread bytes from the previous window. */
-internal class TelegramVideoReader(private val td: TelegramClient, private val fileId: Int) {
+internal class TelegramVideoReader(private val td: TelegramClient, private val fileId: Int, private val transfers: FileTransfers) {
     private var position = 0L
     private var end = 0L
     private var chunk = ByteArray(0)
@@ -68,8 +68,7 @@ internal class TelegramVideoReader(private val td: TelegramClient, private val f
         if (position == end) return C.RESULT_END_OF_INPUT
         if (offset == chunk.size) {
             val size = minOf(end - position, 512L * 1024)
-            val prefix = request(TdApi.GetFileDownloadedPrefixSize(fileId, position)).size
-            if (prefix < size) request(TdApi.DownloadFile(fileId, FileRepository.PRIORITY_VIEWER, position, size, true))
+            await { transfers.ensureRange(fileId, position, size) }
             chunk = request(TdApi.ReadFilePart(fileId, position, size)).data
             if (chunk.isEmpty() || chunk.size > size) throw IOException("Incomplete video range")
             offset = 0
@@ -81,8 +80,10 @@ internal class TelegramVideoReader(private val td: TelegramClient, private val f
         return count
     }
 
-    private fun <T : TdApi.Object> request(call: TdApi.Function<T>): T = try {
-        runBlocking { withTimeoutOrNull(30_000) { td.send(call) } } ?: throw IOException("Video request timed out")
+    private fun <T : TdApi.Object> request(call: TdApi.Function<T>): T = await { td.send(call) }
+
+    private fun <T> await(block: suspend () -> T): T = try {
+        runBlocking { withTimeoutOrNull(30_000) { block() } } ?: throw IOException("Video request timed out")
     } catch (e: TdException) {
         throw IOException("Video request failed (${e.error.code})")
     } catch (_: InterruptedException) {

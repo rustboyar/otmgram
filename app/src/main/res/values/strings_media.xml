@@ -8,7 +8,15 @@
 
     <!-- Media viewer -->
     <string name="viewer_unavailable">This message is no longer available</string>
-    <string name="viewer_save_failed">Couldn\'t save: %1$s</string>
+    <string name="viewer_save_failed">Couldn’t save this file. Check your connection and available storage, then try again.</string>
+    <string name="viewer_play_failed">Couldn’t play this video.</string>
+    <string name="viewer_buffering">Buffering video…</string>
+    <string name="share_preparing">Copying shared files…</string>
+    <string name="share_failed">Couldn’t read these files. Check your storage or share them again.</string>
+    <string name="share_message">Send to %1$s?</string>
+    <string name="share_change">Change chat</string>
+    <string name="share_send_failed">Couldn’t send this message. Try again.</string>
+    <string name="voice_discard_confirm">Discard this recording?</string>
     <string name="day_today">Today</string>
     <string name="day_yesterday">Yesterday</string>
     <string name="day_tomorrow">Tomorrow</string>
@@ -23,8 +31,8 @@
     <string name="map_no_app">No maps app installed</string>
     <string name="open_link_no_app">No app can open this link</string>
     <string name="share_choose">Choose a chat to review and send</string>
-    <string name="voice_review">Preview recording</string>
-    <string name="voice_listen">Play or pause recording</string>
+    <string name="voice_review">Stop and preview recording</string>
+    <string name="voice_listen">Play recording</string>
     <string name="photo_turn">Rotate</string>
     <string name="photo_draw">Draw</string>
     <string name="photo_add_text">Text</string>

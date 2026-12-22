@@ -4,6 +4,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Snackbar
@@ -65,7 +67,6 @@ import dev.otmgram.core.launchLogged
 import dev.otmgram.core.media.SoftwareFirstCodecSelector
 import dev.otmgram.core.media.mediaAudio
 import dev.otmgram.core.td.TelegramClient
-import dev.otmgram.core.userMessage
 import dev.otmgram.data.DownloadsFolder
 import dev.otmgram.data.FileRepository
 import dev.otmgram.data.FolderRepository
@@ -82,6 +83,8 @@ import dev.otmgram.ui.theme.IconBtn
 import dev.otmgram.ui.theme.Otm
 import dev.otmgram.ui.theme.OtmIcons
 import dev.otmgram.ui.theme.OtmType
+import dev.otmgram.ui.theme.TextAction
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import org.drinkless.tdlib.TdApi
 import java.io.File
@@ -115,7 +118,7 @@ fun MediaViewerScreen(onBack: () -> Unit, onAction: (Long, String) -> Unit, modi
             when (val content = pages[index].content) {
                 is ViewerContent.Photo -> ZoomablePhoto(content)
                 // Only the page on screen plays.
-                is ViewerContent.Video -> if (index == pager.currentPage) FullVideo(content, viewModel::videoSource) else VideoStill(content)
+                is ViewerContent.Video -> if (index == pager.currentPage) FullVideo(content, viewModel::videoSource, viewModel::downloadVideo) else VideoStill(content)
             }
         }
         val info = viewModel.info
@@ -209,26 +212,54 @@ private fun ZoomablePhoto(photo: ViewerContent.Photo) {
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun FullVideo(video: ViewerContent.Video, videoSource: (Int) -> androidx.media3.exoplayer.source.MediaSource) {
+internal fun FullVideo(
+    video: ViewerContent.Video,
+    videoSource: (Int) -> androidx.media3.exoplayer.source.MediaSource,
+    download: suspend (Int) -> String,
+) {
+    var path by remember(video.fileId) { mutableStateOf(video.localPath) }
     var downloadFirst by remember(video.fileId) { mutableStateOf(false) }
-    val file = if (downloadFirst) rememberFile(video.fileId, FileRepository.PRIORITY_VIEWER) else null
-    val path = file?.path
-    if (downloadFirst && path == null) {
-        val percent = ((file?.downloadProgress ?: 0f) * 100).toInt()
+    var failed by remember(video.fileId) { mutableStateOf(false) }
+    var softwareDecoders by remember(video.fileId) { mutableStateOf(false) }
+    // Where it was and whether it was playing: turning the phone builds a new player.
+    var resumeAt by rememberSaveable { mutableLongStateOf(0L) }
+    var playing by rememberSaveable { mutableStateOf(true) }
+    if (failed) {
+        VideoStill(video)
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.viewer_downloading, percent), style = OtmType.Body, color = Otm.NightSoft)
+            Column(
+                Modifier.background(Otm.Night.copy(alpha = 0.9f), RoundedCornerShape(16.dp)).padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(stringResource(R.string.viewer_play_failed), style = OtmType.Body, color = Otm.NightText)
+                TextAction(stringResource(R.string.retry), {
+                    failed = false
+                    softwareDecoders = false
+                    downloadFirst = false
+                }, Modifier.testTag("retryVideo"), color = Otm.NightText)
+            }
         }
+        return
+    }
+    if (downloadFirst && path == null) {
+        LaunchedEffect(video.fileId) {
+            try {
+                path = download(video.fileId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                failed = true
+            }
+        }
+        VideoStill(video)
+        val percent = ((rememberFileState(video.fileId)?.downloadProgress ?: 0f) * 100).toInt()
+        VideoProgress(stringResource(R.string.viewer_downloading, percent))
         return
     }
     val context = LocalContext.current
     val activity = LocalActivity.current
-    // Hardware decoders first; if one fails (as on the emulator), retry with software ones.
-    var softwareDecoders by remember { mutableStateOf(false) }
-    // Where it was and whether it was playing: turning the phone builds a new player.
-    var resumeAt by rememberSaveable { mutableLongStateOf(0L) }
-    var playing by rememberSaveable { mutableStateOf(true) }
     val player = remember(video.fileId, path, softwareDecoders) {
-        val prepared = if (path != null) buildPlayer(context, path, softwareDecoders) else {
+        val prepared = path?.let { buildPlayer(context, it, softwareDecoders) } ?: run {
             val renderers = DefaultRenderersFactory(context)
             if (softwareDecoders) renderers.setMediaCodecSelector(SoftwareFirstCodecSelector)
             ExoPlayer.Builder(context, renderers).build().apply {
@@ -242,12 +273,29 @@ private fun FullVideo(video: ViewerContent.Video, videoSource: (Int) -> androidx
             playWhenReady = playing
         }
     }
+    var firstFrame by remember(player) { mutableStateOf(false) }
+    var buffering by remember(player) { mutableStateOf(true) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                firstFrame = true
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                buffering = playbackState == Player.STATE_BUFFERING
+            }
+
             override fun onPlayerError(error: PlaybackException) {
-                if (!downloadFirst && error.errorCode in 2000..2999) downloadFirst = true
-                else if (!softwareDecoders) softwareDecoders = true
-                else downloadFirst = true
+                resumeAt = player.currentPosition.coerceAtLeast(0)
+                playing = player.playWhenReady
+                when {
+                    error.errorCode in 2000..2999 && !downloadFirst -> {
+                        path = null
+                        downloadFirst = true
+                    }
+                    !softwareDecoders && error.errorCode !in 2000..2999 -> softwareDecoders = true
+                    else -> failed = true
+                }
             }
         }
         player.addListener(listener)
@@ -266,11 +314,29 @@ private fun FullVideo(video: ViewerContent.Video, videoSource: (Int) -> androidx
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    AndroidView(
-        factory = { PlayerView(it) },
-        update = { it.player = player },
-        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(top = 56.dp).testTag("viewerVideo"),
-    )
+    Box(Modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { PlayerView(it) },
+            update = { it.player = player },
+            modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(top = 56.dp).testTag("viewerVideo"),
+        )
+        if (!firstFrame) VideoStill(video)
+        if (!firstFrame || buffering) VideoProgress(stringResource(R.string.viewer_buffering))
+    }
+}
+
+@Composable
+private fun VideoProgress(label: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.testTag("videoProgress").background(Otm.Night.copy(alpha = 0.8f), RoundedCornerShape(16.dp)).padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CircularProgressIndicator(color = Otm.NightText)
+            Text(label, style = OtmType.Secondary, color = Otm.NightText)
+        }
+    }
 }
 
 @Composable
@@ -280,7 +346,7 @@ private fun VideoStill(video: ViewerContent.Video) {
 
 sealed interface ViewerContent {
     data class Photo(val fileId: Int, val minithumbnail: ByteArray?) : ViewerContent
-    data class Video(val fileId: Int, val thumbnailFileId: Int?, val minithumbnail: ByteArray?) : ViewerContent
+    data class Video(val fileId: Int, val thumbnailFileId: Int?, val minithumbnail: ByteArray?, val localPath: String? = null) : ViewerContent
 }
 
 /** One photo or video of the album; [saveAs] is the file name and type for Downloads. */
@@ -355,14 +421,14 @@ class MediaViewerViewModel @Inject constructor(
         }
         is TdApi.MessageVideo -> ViewerPage(
             message.id,
-            ViewerContent.Video(media.video.video.id, media.video.thumbnail?.file?.id, media.video.minithumbnail?.data),
+            ViewerContent.Video(media.video.video.id, media.video.thumbnail?.file?.id, media.video.minithumbnail?.data, media.video.video.completePath()),
             media.caption.maskedText(),
             media.video.fileName.ifEmpty { "video-${message.id}.mp4" } to media.video.mimeType.ifEmpty { "video/mp4" },
         )
         // From a profile's shared voice: played full screen, as a square.
         is TdApi.MessageVideoNote -> ViewerPage(
             message.id,
-            ViewerContent.Video(media.videoNote.video.id, media.videoNote.thumbnail?.file?.id, media.videoNote.minithumbnail?.data),
+            ViewerContent.Video(media.videoNote.video.id, media.videoNote.thumbnail?.file?.id, media.videoNote.minithumbnail?.data, media.videoNote.video.completePath()),
             "",
             "round-${message.id}.mp4" to "video/mp4",
         )
@@ -370,8 +436,10 @@ class MediaViewerViewModel @Inject constructor(
     }
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    fun videoSource(id: Int) = ProgressiveMediaSource.Factory { TelegramVideoSource(td, id) }
+    fun videoSource(id: Int) = ProgressiveMediaSource.Factory { TelegramVideoSource(td, id, files.transfers) }
         .createMediaSource(MediaItem.fromUri("tdvideo://stream/$id"))
+
+    suspend fun downloadVideo(id: Int) = files.downloadNow(id)
 
     fun saveToDownloads(page: ViewerPage) {
         val fileId = when (val c = page.content) {
@@ -379,8 +447,9 @@ class MediaViewerViewModel @Inject constructor(
             is ViewerContent.Video -> c.fileId
         }
         val (name, mimeType) = page.saveAs
-        lasting.launchLogged(TAG, onError = { notice = strings.get(R.string.viewer_save_failed, it.userMessage(strings)) }) {
-            downloads.save(File(files.downloadNow(fileId)), name, mimeType)
+        lasting.launchLogged(TAG, onError = { notice = strings.get(R.string.viewer_save_failed) }) {
+            val local = (page.content as? ViewerContent.Video)?.localPath
+            downloads.save(File(local ?: files.downloadNow(fileId)), name, mimeType)
             notice = strings.get(R.string.notice_saved_to_downloads)
         }
     }
@@ -391,6 +460,8 @@ class MediaViewerViewModel @Inject constructor(
 
     private suspend fun sender(message: TdApi.Message): String = td.senderName(message.senderId).orEmpty()
 }
+
+internal fun TdApi.File.completePath(): String? = local.path.takeIf { local.isDownloadingCompleted && it.isNotBlank() }
 
 private const val ALBUM_MAX = 10
 private const val TAG = "MediaViewer"

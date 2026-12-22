@@ -108,6 +108,7 @@ private fun MainNavHost(openChatId: Long?, share: IncomingShare?, viewModel: Roo
         composable<ChatsRoute> {
             ChatListScreen(
                 sharing = sharing,
+                onCancelShare = { sharing = false; selectedForShare = 0L },
                 onOpenChat = {
                     if (sharing) selectedForShare = it
                     navController.navigate(ChatRoute(it))
@@ -126,7 +127,7 @@ private fun MainNavHost(openChatId: Long?, share: IncomingShare?, viewModel: Roo
             ChatScreen(
                 resultsHandle = entry.savedStateHandle,
                 share = share.takeIf { sharing && selectedForShare == entry.toRoute<ChatRoute>().chatId },
-                onShareReviewed = { sharing = false },
+                onShareSent = { sharing = false; selectedForShare = 0L },
                 onBack = navController::popBackStack,
                 onOpenMedia = { chatId, messageId -> navController.navigate(MediaRoute(chatId, messageId)) },
                 onRecordVideoNote = { chatId, reply -> navController.navigate(VideoNoteRoute(chatId, reply)) },

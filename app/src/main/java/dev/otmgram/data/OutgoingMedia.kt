@@ -9,6 +9,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.annotation.OptIn
+import androidx.core.content.FileProvider
 import androidx.core.graphics.applyCanvas
 import androidx.core.graphics.createBitmap
 import androidx.media3.common.util.UnstableApi
@@ -21,6 +22,8 @@ import dev.otmgram.core.media.OutgoingFiles
 import dev.otmgram.core.media.PhotoEdits
 import dev.otmgram.core.media.render
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 import java.io.File
@@ -61,6 +64,56 @@ class OutgoingMedia @Inject constructor(
     private val files: OutgoingFiles,
     private val transcoder: MediaTranscoder,
 ) {
+    /**
+     * The sending activity's read grants can expire as soon as the user leaves.
+     * Snapshot every item before enabling Send. Only these internally created URIs
+     * can be reused by path, never paths derived from a sender's URI.
+     */
+    internal suspend fun stageShare(items: List<Uri>, progress: (Int) -> Unit): Map<Uri, File> {
+        val staged = linkedMapOf<Uri, File>()
+        val created = mutableListOf<File>()
+        try {
+            withContext(Dispatchers.IO) {
+                val visual = allVisual(items)
+                for ((index, item) in items.withIndex()) {
+                    currentCoroutineContext().ensureActive()
+                    withContext(Dispatchers.Main.immediate) { progress(index + 1) }
+                    val name = runCatching { displayName(item) }.getOrNull()
+                        ?.takeIf { it.isNotBlank() && it != "." && it != ".." } ?: "file"
+                    val type = if (visual) context.contentResolver.getType(item) else null
+                    val extension = type?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
+                    val target = files.newNamedFile(if (extension != null && !name.endsWith(".$extension", true)) "$name.$extension" else name)
+                    created.add(target)
+                    context.contentResolver.openInputStream(item).use { input ->
+                        requireNotNull(input)
+                        target.outputStream().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                currentCoroutineContext().ensureActive()
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                    }
+                    val uri = FileProvider.getUriForFile(context, context.packageName + ".files", target)
+                    staged[uri] = target
+                }
+            }
+        } catch (error: Throwable) {
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { discardShare(created) }
+            throw error
+        }
+        return staged
+    }
+
+    internal fun discardShare(created: Collection<File>) {
+        created.forEach { file ->
+            file.delete()
+            file.parentFile?.delete()
+        }
+    }
+
     /** Unknown or mixed attachments are preserved as files. Query remote providers off the UI thread. */
     suspend fun allVisual(items: List<Uri>) = withContext(Dispatchers.IO) {
         items.all { uri ->
@@ -74,26 +127,26 @@ class OutgoingMedia @Inject constructor(
      * types. Large photos and videos are made smaller first, to [quality]; a photo is
      * rendered once with [edits], if any.
      */
-    suspend fun fromGallery(uri: Uri, caption: TdApi.FormattedText, quality: SendQuality = SendQuality.HD, edits: PhotoEdits = PhotoEdits.None): TdApi.InputMessageContent? {
+    suspend fun fromGallery(uri: Uri, caption: TdApi.FormattedText, quality: SendQuality = SendQuality.HD, edits: PhotoEdits = PhotoEdits.None, staged: File? = null): TdApi.InputMessageContent? {
         val target = quality.target
         val type = withContext(Dispatchers.IO) { context.contentResolver.getType(uri).orEmpty() }
         val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(type)
         return when {
             // A GIF goes as an animation, which plays; as a photo it would be its first frame.
-            type == "image/gif" -> withContext(Dispatchers.IO) { animation(copy(uri, files.newFile("gif")), caption) }
+            type == "image/gif" -> withContext(Dispatchers.IO) { animation(staged ?: copy(uri, files.newFile("gif")), caption) }
             type.startsWith("image/") -> withContext(Dispatchers.IO) {
-                val original = copy(uri, files.newFile(extension ?: "jpg"))
+                val original = staged ?: copy(uri, files.newFile(extension ?: "jpg"))
                 when {
-                    edits != PhotoEdits.None -> photo(editedPhoto(original, edits, target?.photoSide ?: FilmLook.MAX_SIDE), caption)
-                    target != null -> photo(compressedPhoto(original, type, target), caption)
+                    edits != PhotoEdits.None -> photo(editedPhoto(original, edits, target?.photoSide ?: FilmLook.MAX_SIDE, staged == null), caption)
+                    target != null -> photo(compressedPhoto(original, type, target, staged == null), caption)
                     else -> photo(original, caption)
                 }
             }
             type.startsWith("video/") -> {
-                val original = withContext(Dispatchers.IO) { copy(uri, files.newFile(extension ?: "mp4")) }
+                val original = staged ?: withContext(Dispatchers.IO) { copy(uri, files.newFile(extension ?: "mp4")) }
                 // Reading the video's details takes a while for a large one: not on the main thread.
                 val compressing = target != null && withContext(Dispatchers.IO) { videoInfo(original).worthCompressing(target) }
-                val file = if (target != null && compressing) compressedVideo(original, target) else original
+                val file = if (target != null && compressing) compressedVideo(original, target, staged == null) else original
                 withContext(Dispatchers.IO) { video(file, caption) }
             }
             else -> null
@@ -105,7 +158,7 @@ class OutgoingMedia @Inject constructor(
      * can't take some videos) or doesn't make it smaller: it's sent as it is then.
      */
     @OptIn(UnstableApi::class)
-    private suspend fun compressedVideo(original: File, target: Target): File {
+    private suspend fun compressedVideo(original: File, target: Target, deleteSource: Boolean): File {
         val compressed = try {
             transcoder.compressVideo(original, target.videoSide, target.videoBitrate) // On the main thread.
         } catch (e: ExportException) {
@@ -113,7 +166,7 @@ class OutgoingMedia @Inject constructor(
             return original
         }
         return if (compressed.length() < original.length()) {
-            original.delete()
+            if (deleteSource) original.delete()
             compressed
         } else {
             compressed.delete()
@@ -172,8 +225,8 @@ class OutgoingMedia @Inject constructor(
         } ?: 0L
 
     /** Any file, sent as is under its own name. */
-    suspend fun document(uri: Uri, caption: TdApi.FormattedText): TdApi.InputMessageContent = withContext(Dispatchers.IO) {
-        val file = copy(uri, files.newNamedFile(displayName(uri)))
+    suspend fun document(uri: Uri, caption: TdApi.FormattedText, staged: File? = null): TdApi.InputMessageContent = withContext(Dispatchers.IO) {
+        val file = staged ?: copy(uri, files.newNamedFile(displayName(uri)))
         // Content type detection off: a file is sent as a file, not turned into a photo or video.
         TdApi.InputMessageDocument(TdApi.InputDocument(local(file), null, true), caption)
     }
@@ -205,7 +258,7 @@ class OutgoingMedia @Inject constructor(
      * At most the [target]'s side as JPEG, rotated upright; Telegram's servers recompress
      * photos to 2560 px anyway. Small JPEGs stay as they are.
      */
-    private fun compressedPhoto(file: File, type: String, target: Target): File {
+    private fun compressedPhoto(file: File, type: String, target: Target, deleteSource: Boolean): File {
         val (width, height) = imageSize(file)
         val small = max(width, height) <= target.photoSide && file.length() <= target.smallJpegBytes
         if (type == "image/jpeg" && small) return file
@@ -227,12 +280,12 @@ class OutgoingMedia @Inject constructor(
         val output = files.newFile("jpg")
         output.outputStream().use { opaque.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
         opaque.recycle()
-        file.delete()
+        if (deleteSource) file.delete()
         return output
     }
 
     /** An untouched original bypasses this path. All tools operate on a private bitmap. */
-    private fun editedPhoto(file: File, edits: PhotoEdits, side: Int): File {
+    private fun editedPhoto(file: File, edits: PhotoEdits, side: Int, deleteSource: Boolean): File {
         val full = FilmLook.decode(ImageDecoder.createSource(file), FilmLook.MAX_SIDE)
         val output = files.newFile("jpg")
         try {
@@ -245,7 +298,7 @@ class OutgoingMedia @Inject constructor(
             }
         } finally {
             full.recycle()
-            file.delete()
+            if (deleteSource) file.delete()
         }
         return output
     }

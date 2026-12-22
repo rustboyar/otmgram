@@ -12,6 +12,8 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 - Pinch the camera preview to zoom before or while recording a video circle. Tap the zoom level to reset.
 
 ### Changed
+- Review shared text separately from your draft. Back takes you to the chat list so you can choose someone else.
+- The recording bar uses a Stop button for voice preview. Playback sits between Trash and Send, and discarding a recording requires confirmation.
 - Voted and closed polls show result bars when Telegram makes results available. Your answers are marked for screen readers too. If you can’t vote, the poll explains why.
 - Checklists are read-only unless you have Telegram Premium and permission to update the tasks.
 - Incoming notifications omit the caller’s name even when the phone is unlocked. Open the call screen to see who is calling.
@@ -20,6 +22,8 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 - Apply keeps an edit. Style opens text formatting. Filters, Reset and text Size each have distinct icons, and the gallery menu groups folders under Albums.
 
 ### Fixed
+- Shared files are copied before Send becomes available, so leaving the chat after sending no longer interrupts access to the original files.
+- Saving a video and watching it can run together. Videos already on the phone play locally. The viewer shows progress while buffering and offers Retry if playback fails.
 - Spoilers stay hidden in replies, chat previews, notifications and message selection. A notification without formatting shows the message type until the full message arrives.
 - Sender names and chips have more room around stickers, video circles and animated emoji. Events such as group photo removal now appear as service notes.
 - Calls prefer connected headphones. Video keeps the screen awake while visible. On supported phones, the display turns off at your ear during voice calls.

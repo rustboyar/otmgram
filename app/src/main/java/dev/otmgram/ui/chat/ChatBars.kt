@@ -49,6 +49,7 @@ import dev.otmgram.ui.theme.Banner
 import dev.otmgram.ui.theme.Hairline
 import dev.otmgram.ui.theme.IconBtn
 import dev.otmgram.ui.theme.Otm
+import dev.otmgram.ui.theme.OtmDialog
 import dev.otmgram.ui.theme.OtmIcons
 import dev.otmgram.ui.theme.OtmType
 import dev.otmgram.ui.theme.PillField
@@ -57,6 +58,7 @@ import dev.otmgram.ui.theme.PillShape
 import dev.otmgram.ui.theme.ProseKeyboard
 import dev.otmgram.ui.theme.ScreenBarFrame
 import dev.otmgram.ui.theme.SoftButton
+import dev.otmgram.ui.theme.TextAction
 
 /** The panel below the bar reserves space for the keyboard and navigation bar. */
 @Composable
@@ -345,7 +347,7 @@ internal fun RecordingBar(state: RecorderState, onCancel: () -> Unit, onSend: ()
                 Text(formatDuration((state.elapsedMs / 1000).toInt()), style = OtmType.Body, color = Otm.Ink)
                 Waveform(levels.toList(), progress = 1f, played = Otm.Ridge, rest = Otm.Ridge, modifier = Modifier.weight(1f).height(24.dp), bars = LIVE_BARS)
             }
-            IconBtn(OtmIcons.Pause, stringResource(R.string.voice_review), onReview, tint = Otm.Slate)
+            IconBtn(OtmIcons.Stop, stringResource(R.string.voice_review), onReview, tint = Otm.Slate)
             IconBtn(OtmIcons.Send, stringResource(R.string.voice_send), onSend, tint = Otm.OnSlate, background = Otm.Slate, tag = "sendRecording")
         }
     }
@@ -359,9 +361,24 @@ internal fun RecordingPreview(seconds: Int, playing: Boolean, onListen: () -> Un
     BottomBar {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(OtmIcons.Trash, stringResource(R.string.voice_discard), onCancel, tint = Otm.Error)
-            IconBtn(if (playing) OtmIcons.Pause else OtmIcons.Play, stringResource(R.string.voice_listen), onListen)
-            Text(formatDuration(seconds), color = Otm.Ink, modifier = Modifier.weight(1f))
+            Row(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconBtn(if (playing) OtmIcons.Pause else OtmIcons.Play, stringResource(if (playing) R.string.pause else R.string.voice_listen), onListen)
+                Text(formatDuration(seconds), color = Otm.Ink, modifier = Modifier.padding(horizontal = 8.dp))
+            }
             IconBtn(OtmIcons.Send, stringResource(R.string.voice_send), onSend, tint = Otm.OnSlate, background = Otm.Slate)
         }
     }
+}
+
+@Composable
+internal fun DiscardRecording(onKeep: () -> Unit, onDiscard: () -> Unit) {
+    OtmDialog(
+        title = stringResource(R.string.voice_discard_confirm),
+        onDismiss = onKeep,
+        confirm = { TextAction(stringResource(R.string.media_discard_action), onDiscard, color = Otm.Error) },
+    )
 }

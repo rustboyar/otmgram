@@ -7,10 +7,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -32,6 +35,7 @@ import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
@@ -109,5 +113,52 @@ class EveningChatTest {
         assertNull(vote)
         compose.onNodeWithText(context.getString(R.string.poll_vote)).performClick()
         assertEquals(setOf(1), vote)
+    }
+
+    @Test
+    fun multiItemShareSurvivesLossOfTheOriginalUris() = runBlocking {
+        val files = OutgoingFiles(context)
+        val outgoing = OutgoingMedia(context, files, MediaTranscoder(context, files))
+        val originals = List(3) { index ->
+            files.newFile("txt").apply { writeText("item-$index") }
+        }
+        val progress = mutableListOf<Int>()
+        val staged = outgoing.stageShare(originals.map { FileProvider.getUriForFile(context, context.packageName + ".files", it) }) { progress += it }
+        try {
+            assertEquals(listOf(1, 2, 3), progress)
+            originals.forEach { assertTrue(it.delete()) }
+            assertEquals(originals.map { it.name }, staged.values.map { it.name })
+            staged.entries.forEachIndexed { index, (uri, privateCopy) ->
+                outgoing.document(uri, TdApi.FormattedText("", emptyArray()), privateCopy)
+                assertEquals("item-$index", privateCopy.readText())
+            }
+        } finally {
+            outgoing.discardShare(staged.values)
+            originals.forEach { it.delete() }
+        }
+    }
+
+    @Test
+    fun voicePreviewSeparatesPlayFromTrashAndConfirmsDiscard() {
+        val confirm = mutableStateOf(false)
+        var discarded = false
+        var played = false
+        compose.setContent {
+            OtmgramTheme {
+                RecordingPreview(22, false, { played = true }, { confirm.value = true }, {})
+                if (confirm.value) DiscardRecording({ confirm.value = false }, { discarded = true; confirm.value = false })
+            }
+        }
+        val trash = compose.onNodeWithContentDescription("Discard recording")
+        val play = compose.onNodeWithContentDescription("Play recording")
+        assertTrue(trash.fetchSemanticsNode().boundsInRoot.right < play.fetchSemanticsNode().boundsInRoot.left)
+        trash.performClick()
+        compose.onNodeWithText("Discard this recording?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        play.performClick()
+        compose.runOnIdle { assertTrue(played && !discarded) }
+        trash.performClick()
+        compose.onNodeWithText("Discard").performClick()
+        compose.runOnIdle { assertTrue(discarded) }
     }
 }

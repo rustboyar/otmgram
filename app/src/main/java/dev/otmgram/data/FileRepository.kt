@@ -114,8 +114,9 @@ class FileRepository @Inject constructor(
     }
 
     /** Downloads [fileId] completely and returns its local path. */
-    suspend fun downloadNow(fileId: Int): String =
-        td.send(TdApi.DownloadFile(fileId, PRIORITY_VIEWER, 0, 0, true)).local.path
+    suspend fun downloadNow(fileId: Int): String = transfers.complete(fileId)
+
+    internal val transfers = FileTransfers(td)
 
     /**
      * [cancelUnfinished]: when the last one watching stops (scrolled away), a download still
