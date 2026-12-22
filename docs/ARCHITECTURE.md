@@ -69,7 +69,7 @@ they are. For building and testing, see [DEVELOPMENT.md](DEVELOPMENT.md).
 - Photos full screen with zoom; swiping through an album
 - The video player uses Media3. `TelegramVideoSource` reads windows of up to 512 KiB on the loader thread, requesting only missing ranges from TDLib. It retries with a full download on streaming failures. The viewer checks message permissions before offering reply, forward and delete.
 - Voice messages: waveform with progress, one shared player (`AudioPlayer`); a tap or drag on the waveform jumps there (starting it there if it wasn't playing), and 1× / 1.5× / 2× is kept for the next ones
-- Round videos: play muted in place (their sound not decoded), clipped to a circle; a tap turns the sound on and grows it (190 → 280 dp), scrolled into view. A two-finger pinch zooms the video texture up to 4× around the midpoint. Two-finger panning stays within the original circle. Tap the zoom level to reset, or return to muted playback
+- Round videos: play muted in place (their sound not decoded), clipped to a circle; a tap turns the sound on and grows it (190 → 280 dp), scrolled into view
 - GIFs loop muted in place
 - A standalone animated emoji (`messageAnimatedEmoji`) uses the sticker renderer when its file is ready. The original emoji stays available for copying, editing and previews.
 - Stickers: WEBP, TGS (Lottie, merge paths on); WEBM shows its still thumbnail (Android's decoders don't support its transparency)

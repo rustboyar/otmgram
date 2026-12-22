@@ -6,7 +6,7 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 ## Unreleased
 
 ### Added
-- Pinch to zoom video circles in chat or while recording. In chat, move two fingers together to pan. Tap the zoom level to reset.
+- Pinch the camera preview to zoom before or while recording a video circle. Tap the zoom level to reset.
 
 ### Changed
 - Tap a gallery tile to preview it without selecting it. You can play a video, select the item, or send a single photo directly from the preview.

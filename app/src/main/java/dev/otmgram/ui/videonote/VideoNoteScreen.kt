@@ -10,7 +10,6 @@ import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.MirrorMode
 import androidx.camera.core.Preview
-import androidx.camera.core.ZoomState
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.video.ExperimentalPersistentRecording
@@ -46,7 +45,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +66,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.otmgram.R
@@ -294,29 +291,6 @@ internal fun VideoNoteRecorder(
                 }
             }
         }
-    }
-}
-
-/** Zoom the bound camera so the recording and the viewfinder share the same crop. */
-@Composable
-private fun CameraZoom(camera: Camera, modifier: Modifier = Modifier) {
-    val owner = LocalLifecycleOwner.current
-    val zoom = camera.cameraInfo.zoomState
-    var ratio by remember(zoom) { mutableFloatStateOf(zoom.value?.zoomRatio ?: 1f) }
-    DisposableEffect(zoom, owner) {
-        val observer = Observer<ZoomState> { ratio = it.zoomRatio }
-        zoom.observe(owner, observer)
-        onDispose { zoom.removeObserver(observer) }
-    }
-    Box(
-        modifier.circlePinch(camera) { factor, _, _ ->
-            val state = zoom.value ?: return@circlePinch
-            val next = (state.zoomRatio * factor).coerceIn(state.minZoomRatio, state.maxZoomRatio)
-            if (next != state.zoomRatio) camera.cameraControl.setZoomRatio(next)
-        },
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        ZoomReset({ ratio }, { camera.cameraControl.setZoomRatio(1f) })
     }
 }
 

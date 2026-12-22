@@ -16,7 +16,6 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -56,13 +55,11 @@ class VideoNoteZoomTest {
             move()
         }
         up(1)
-        // The finger still on screen should not scroll the chat.
-        moveTo(0, center - Offset(0f, height * 0.35f))
         up(0)
     }
 
     @Test
-    fun pinchDoesNotPlayOrScrollAndLeavesOrdinaryGesturesAlone() {
+    fun chatCirclesKeepTapHoldAndScrollWithoutZoom() {
         val clip = temp.newFile("circle.mp4")
         InstrumentationRegistry.getInstrumentation().context.assets.open("portrait.mp4").use { input ->
             clip.outputStream().use { input.copyTo(it) }
@@ -79,33 +76,12 @@ class VideoNoteZoomTest {
             }
         }
         val note = compose.onNodeWithTag("videoNote")
-        val reset = compose.onNodeWithTag("resetVideoZoom")
         note.performTouchInput { spread() }
-        reset.assertIsDisplayed().assertTextEquals(context.getString(R.string.video_note_zoom, 2f))
-        assertFalse(list.canScrollBackward)
-        assertEquals(0, plays)
-        assertEquals(0, holds)
-        note.performTouchInput {
-            val gap = Offset(width * 0.3f, 0f)
-            down(0, center - gap)
-            down(1, center + gap)
-            updatePointerTo(0, center - gap / 3f)
-            updatePointerTo(1, center + gap / 3f)
-            move()
-            up(1)
-            up(0)
-        }
-        reset.assertDoesNotExist()
-        note.performTouchInput { spread() }
-        reset.performTouchInput { click() }
-        reset.assertDoesNotExist()
+        compose.onNodeWithTag("resetVideoZoom").assertDoesNotExist()
         note.performTouchInput { longClick() }
-        assertEquals(1, holds)
-        note.performTouchInput { spread() }
+        compose.runOnIdle { assertEquals(1, holds) }
         note.performTouchInput { click() }
         compose.runOnIdle { assertEquals(1, plays) }
-        compose.waitUntil(8000L) { compose.onAllNodesWithTag("resetVideoZoom").fetchSemanticsNodes().isEmpty() }
-        note.performTouchInput { spread() }
         note.performTouchInput { swipeUp() }
         compose.runOnIdle { assertTrue(list.canScrollBackward) }
     }
@@ -127,7 +103,7 @@ class VideoNoteZoomTest {
         }
         waitForCamera()
         camera.performTouchInput { spread() }
-        reset.assertIsDisplayed()
+        reset.assertIsDisplayed().assertTextEquals(context.getString(R.string.video_note_zoom, 2f))
         compose.onNodeWithTag("switchCamera").performClick()
         waitForCamera()
         reset.assertDoesNotExist()
