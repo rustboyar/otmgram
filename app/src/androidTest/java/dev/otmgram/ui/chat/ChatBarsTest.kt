@@ -36,6 +36,25 @@ class ChatBarsTest {
     )
 
     @Test
+    fun copyAppearsOnlyWhenSelectionContainsText() {
+        val photo = first.copy(text = "", media = MessageMedia.Photo(1, 80, 80, null))
+        val caption = first.copy(id = 2L)
+        val messages = listOf(photo, caption)
+        val selection = ChatSelection({ TdApi.MessageProperties() }, { messages })
+        selection.start(photo)
+        compose.setContent {
+            OtmgramTheme {
+                SelectionBar(selection, messages.map { ListRow.Message(it) }, onReply = {}, onCopy = {})
+            }
+        }
+        compose.onNodeWithTag("copySelected").assertDoesNotExist()
+        compose.runOnIdle { selection.toggle(caption) }
+        compose.onNodeWithTag("copySelected").assertIsDisplayed()
+        compose.runOnIdle { selection.toggle(caption) }
+        compose.onNodeWithTag("copySelected").assertDoesNotExist()
+    }
+
+    @Test
     fun longPressOffersReplyOnlyForOneAllowedMessage() {
         val messages = listOf(first, first.copy(id = 2))
         val selection = ChatSelection({ id -> TdApi.MessageProperties().apply { canBeReplied = id == 1L } }, { messages })
@@ -76,16 +95,24 @@ class ChatBarsTest {
         val open = mutableStateOf(false)
         val focus = FocusRequester()
         var attached = false
+        var recordings = 0
         compose.setContent {
             OtmgramTheme {
                 InputBar(
                     readText = { text.value }, onTextChange = {}, mentions = { emptyList() }, onMention = {},
                     composer = Composer.Reply(first), chatTitle = "Maya", stickersOpen = open.value,
                     onCancel = {}, onSend = {}, onSendLater = {}, onStickers = { open.value = !open.value },
-                    onAttach = { attached = true }, onRecordVideoNote = {}, focus = focus,
+                    onAttach = { attached = true }, onRecordVoice = { recordings++ }, onRecordVideoNote = {}, focus = focus,
                 )
             }
         }
+        val mic = compose.onNodeWithTag("recordVoice")
+        mic.assertIsDisplayed().performClick()
+        compose.runOnIdle { text.value = "unsent draft" }
+        mic.assertIsDisplayed().performClick()
+        assertEquals(2, recordings)
+        compose.onNodeWithTag("send").assertIsDisplayed()
+        compose.runOnIdle { text.value = "" }
         val stickers = compose.onNodeWithTag("stickers")
         val attach = compose.onNodeWithTag("attach")
         val input = compose.onNodeWithTag("input").fetchSemanticsNode().boundsInRoot
@@ -123,7 +150,7 @@ class ChatBarsTest {
                             readText = { text.value }, onTextChange = { text.value = it }, mentions = { emptyList() }, onMention = {},
                             composer = mode(), chatTitle = "Maya", stickersOpen = stickers.isOpen,
                             onCancel = {}, onSend = {}, onSendLater = {}, onStickers = toggle, onAttach = attach,
-                            onRecordVideoNote = {}, focus = focus,
+                            onRecordVoice = {}, onRecordVideoNote = {}, focus = focus,
                         )
                     }
                 }

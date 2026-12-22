@@ -84,7 +84,9 @@ internal fun SelectionBar(selection: ChatSelection, rows: List<ListRow>, onReply
         if (target != null && canReply) {
             IconBtn(OtmIcons.Reply, stringResource(R.string.action_reply), { onReply(target) }, tint = Otm.SlateDeep, tag = "replySelected")
         }
-        IconBtn(OtmIcons.Copy, stringResource(R.string.action_copy), onCopy, tint = Otm.Meta, tag = "copySelected")
+        if (selection.canCopy()) {
+            IconBtn(OtmIcons.Copy, stringResource(R.string.action_copy), onCopy, tint = Otm.Meta, tag = "copySelected")
+        }
     }
 }
 
@@ -191,6 +193,7 @@ internal fun InputBar(
     onSendLater: () -> Unit,
     onStickers: () -> Unit,
     onAttach: () -> Unit,
+    onRecordVoice: () -> Unit,
     onRecordVideoNote: () -> Unit,
     focus: FocusRequester,
 ) {
@@ -264,7 +267,14 @@ internal fun InputBar(
                 },
                 modifier = Modifier.weight(1f).focusRequester(focus).testTag("input"),
             )
-            Box(Modifier.size(6.dp))
+            if (composer !is Composer.Edit) {
+                IconBtn(
+                    OtmIcons.Mic, stringResource(R.string.record_voice), onRecordVoice,
+                    tint = Otm.SlateDeep, tag = "recordVoice",
+                )
+            } else {
+                Box(Modifier.size(6.dp))
+            }
             val action = when {
                 composer is Composer.Edit -> InputAction.Save
                 text.isBlank() -> InputAction.Camera

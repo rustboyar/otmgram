@@ -343,8 +343,10 @@ fun ChatScreen(
                         onReply = viewModel::reply,
                         onCopy = {
                             val text = viewModel.selection.text()
-                            scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, text))) }
-                            viewModel.selection.clear()
+                            if (text.isNotBlank()) {
+                                scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, text))) }
+                                viewModel.selection.clear()
+                            }
                         },
                     )
                     BarMode.Searching -> FindBar(search.query.orEmpty(), search::type, search::close)
@@ -556,6 +558,11 @@ fun ChatScreen(
                         onStickers = onStickers,
                         focus = focus,
                         onAttach = onAttach,
+                        onRecordVoice = {
+                            keyboard?.hide()
+                            viewModel.stickers.close()
+                            recordVoice()
+                        },
                         onRecordVideoNote = { onRecordVideoNote(viewModel.chatId, viewModel.composer.replyId) },
                     )
                 }

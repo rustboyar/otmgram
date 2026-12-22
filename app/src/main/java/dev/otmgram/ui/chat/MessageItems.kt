@@ -33,6 +33,7 @@ internal class ContentParts(
     val text: String?,
     val richPreview: String?,
     val spans: List<TextSpan>,
+    val editEntities: List<TdApi.TextEntity>,
     val link: LinkCard?,
     val animatedEmoji: MessageMedia.Sticker?,
 )
@@ -79,6 +80,7 @@ internal fun ChatHistory.toItems(isGroup: Boolean, strings: Strings, cache: Item
                 },
                 richPreview = rich?.richPreview(),
                 spans = formatted?.spans().orEmpty(),
+                editEntities = formatted?.entities?.toList().orEmpty(),
                 link = if (media == null) (message.content as? TdApi.MessageText)?.linkCard() else null,
             )
         }
@@ -124,6 +126,7 @@ internal fun ChatHistory.toItems(isGroup: Boolean, strings: Strings, cache: Item
             richPreview = parts.richPreview,
             isMediaPlaceholder = media == null && parts.richPreview == null && message.content !is TdApi.MessageText && message.content !is TdApi.MessageAnimatedEmoji && !message.isService,
             spans = parts.spans,
+            editEntities = parts.editEntities,
             link = parts.link,
             albumId = message.mediaAlbumId,
             sender = if (fromOthers) {

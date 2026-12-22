@@ -12,6 +12,7 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 - Pinch the camera preview to zoom before or while recording a video circle. Tap the zoom level to reset.
 
 ### Changed
+- Tap the microphone beside the video circle or Send to record a voice message. Any typed draft stays in the composer.
 - Open Bookmarks from the chat header. Adding or removing a bookmark shows a confirmation.
 - Search filters show the active choice. Jump to date uses the same calendar as Send later and keeps your place in the results.
 - Review shared text separately from your draft. Back takes you to the chat list so you can choose someone else.
@@ -24,6 +25,9 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 - Apply keeps an edit. Style opens text formatting. Filters, Reset and text Size each have distinct icons, and the gallery menu groups folders under Albums.
 
 ### Fixed
+- Fixing several typos in a message or caption keeps the formatting, links and mentions between edits.
+- A reply keeps its target when Android restores a newer draft or when the draft arrives during an edit.
+- Selection follows message deletions. Tapping a file or reaction toggles selection, and Copy appears only for text or captions.
 - The first screen uses the saved appearance. On Android 12 and newer the launch splash follows it too.
 - Timestamps and video durations stay legible over bright backgrounds. Opening a sheet now darkens the chat in Evening.
 - Search continues past 100 matches. The counter starts at the newest match and shows a “+” while more results are available.

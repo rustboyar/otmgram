@@ -33,6 +33,13 @@ class ChatSelection(
         selected = if (ids.all { it in selected }) selected - ids.toSet() else selected + ids
     }
 
+    /** History can change under an open selection, including just one item in an album. */
+    fun reconcile(current: List<MessageItem>) {
+        if (!isActive) return
+        val remaining = current.asSequence().filterNot { it.isService }.map { it.id }.filter { it in selected }.toSet()
+        if (remaining.size != selected.size) selected = selected.intersect(remaining)
+    }
+
     fun clear() {
         selected = emptySet()
     }
@@ -43,11 +50,15 @@ class ChatSelection(
         false // The message may have disappeared while selected.
     }
 
+    fun canCopy(): Boolean = messages().any { it.id in selected && it.hasCopyableText }
+
+    private val MessageItem.hasCopyableText get() = text.isNotBlank() && !isMediaPlaceholder
+
     /** Text of the selected messages, oldest first, for the clipboard. */
     fun text(): String {
         val byId = messages().associateBy { it.id }
         return selected.sorted().mapNotNull { byId[it] }
-            .filter { it.text.isNotEmpty() && !it.isMediaPlaceholder }
+            .filter { it.hasCopyableText }
             .joinToString("\n\n") { message -> listOfNotNull((message.sender?.name ?: message.senderName)?.takeIf { it.isNotEmpty() }?.let { "$it:" }, message.text).joinToString(" ") }
     }
 

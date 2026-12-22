@@ -1,5 +1,9 @@
 package dev.otmgram.ui.chat
 
+import dev.otmgram.data.ChatHistory
+import dev.otmgram.testing.TestStrings
+import dev.otmgram.testing.message
+import dev.otmgram.testing.text
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -20,9 +24,10 @@ class DraftComposerTest {
     private val errors = mutableListOf<Exception>()
     private var refuse = false
 
-    private fun TestScope.composer(initial: String = "") = DraftComposer(
+    private fun TestScope.composer(initial: String = "", replyId: Long? = null) = DraftComposer(
         backgroundScope,
         initialText = initial,
+        initialReplyId = replyId,
         keep = { kept += it },
         saveToTelegram = { savedToTelegram += it },
         send = { mode, text, _ ->
@@ -42,6 +47,53 @@ class DraftComposerTest {
         replyTo?.let { TdApi.InputMessageReplyToMessage(it, null, 0, "") }, 0,
         TdApi.DraftMessageContentText(TdApi.FormattedText(text, emptyArray()), null), 0, null,
     )
+
+    @Test
+    fun `separate corrections around a link and a mention keep the original targets even on retry`() = runTest {
+        val content = text("Hi Lea see site now")
+        content.text.entities = arrayOf(
+            TdApi.TextEntity(3, 3, TdApi.TextEntityTypeMentionName(7)),
+            TdApi.TextEntity(7, 3, TdApi.TextEntityTypeBold()),
+            TdApi.TextEntity(11, 4, TdApi.TextEntityTypeTextUrl("https://example.org")),
+        )
+        val original = ChatHistory(listOf(message(5, content))).toItems(false, TestStrings).single()
+        val composer = composer()
+        composer.edit(original)
+        composer.type("  Hello Lea see site now")
+        composer.type("  Hello Lea see site today ")
+        refuse = true
+        composer.send()
+        runCurrent()
+        refuse = false
+        composer.type("  Hello Lea see site today! ")
+        composer.send()
+        runCurrent()
+        val result = sentFormatted.single()
+        assertEquals("Hello Lea see site today!", result.text)
+        assertEquals(listOf(6, 10, 14), result.entities.map { it.offset })
+        assertEquals(7L, (result.entities[0].type as TdApi.TextEntityTypeMentionName).userId)
+        assertTrue(result.entities[1].type is TdApi.TextEntityTypeBold)
+        assertEquals("https://example.org", (result.entities[2].type as TdApi.TextEntityTypeTextUrl).url)
+    }
+
+    @Test
+    fun `reply-only drafts survive leaving before the preview and an edit cannot leak its formatting into a reply`() = runTest {
+        val composer = composer()
+        composer.restore(telegramDraft("", 7)) { null }
+        composer.save()
+        assertTrue(savedToTelegram.isEmpty())
+        assertEquals(7L, composer.pendingReplyId)
+        composer.type("answer")
+        composer.edit(item(5, "answer").copy(editEntities = listOf(TdApi.TextEntity(0, 6, TdApi.TextEntityTypeBold()))))
+        composer.type("answer in the old message")
+        composer.reply(item(9, "later"))
+        composer.replyTo(item(7, "earlier"))
+        composer.send()
+        runCurrent()
+        assertEquals(9L, (sent.single().first as Composer.Reply).messageId)
+        assertEquals("answer", sentFormatted.single().text)
+        assertTrue(sentFormatted.single().entities.isEmpty())
+    }
 
     @Test
     fun `a member mentioned by name is linked to them when sent, by username it's left to Telegram`() = runTest {
@@ -281,6 +333,35 @@ class DraftComposerTest {
         composer.send()
         runCurrent()
         assertEquals(7L, (sentFormatted.last().entities.single().type as TdApi.TextEntityTypeMentionName).userId)
+    }
+
+    @Test
+    fun `a recreated local reply wins over an older cloud draft and is not cleared on early stop`() = runTest {
+        val composer = composer(initial = "newer answer", replyId = 7)
+        composer.save()
+        assertTrue(savedToTelegram.isEmpty())
+        composer.restore(telegramDraft("old answer", 5)) { null }
+        composer.save()
+        assertEquals(7L, (savedToTelegram.single()?.replyTo as TdApi.InputMessageReplyToMessage).messageId)
+        assertEquals("newer answer", composer.text)
+    }
+
+    @Test
+    fun `a late reply draft goes behind an active edit and its preview never interrupts editing`() = runTest {
+        val composer = composer()
+        val editing = item(5, "old caption")
+        composer.edit(editing)
+        composer.type("")
+        composer.restore(telegramDraft("later", 7)) { null }
+        composer.save()
+        assertTrue(savedToTelegram.isEmpty())
+        val target = item(7, "question")
+        composer.replyTo(target)
+        assertEquals(Composer.Edit(editing), composer.mode)
+        assertEquals("", composer.text)
+        composer.cancel()
+        assertEquals(Composer.Reply(target), composer.mode)
+        assertEquals("later", composer.text)
     }
 
     @Test

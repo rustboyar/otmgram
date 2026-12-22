@@ -221,6 +221,7 @@ class ChatViewModel @Inject constructor(
     val composer = DraftComposer(
         viewModelScope,
         initialText = savedState.get<String>(DRAFT_KEY).orEmpty(),
+        initialReplyId = savedState[DRAFT_REPLY_KEY],
         keep = { savedState[DRAFT_KEY] = it },
         saveToTelegram = { draft -> td.sendIgnoringResult(TdApi.SetChatDraftMessage(chatId, null, draft)) },
         send = { mode, text, sendAt ->
@@ -228,10 +229,7 @@ class ChatViewModel @Inject constructor(
                 Composer.New -> session.sendText(text, sendAt = sendAt)
                 is Composer.Reply -> session.sendText(text, replyToMessageId = mode.messageId, sendAt = sendAt)
                 is Composer.Edit -> {
-                    // The field is plain text: the message keeps its bold, links and mentions where it's unchanged.
-                    val original = session.message(mode.message.id)?.content?.formattedText()
-                    val edited = if (original == null) text else carryFormatting(original, text)
-                    if (mode.message.media != null) session.editCaption(mode.message.id, edited) else session.editText(mode.message.id, edited)
+                    if (mode.message.media != null) session.editCaption(mode.message.id, text) else session.editText(mode.message.id, text)
                 }
             }
         },
@@ -240,6 +238,12 @@ class ChatViewModel @Inject constructor(
             showError(it)
         },
     )
+
+    init {
+        viewModelScope.launch {
+            snapshotFlow { composer.draftReplyId }.collect { savedState[DRAFT_REPLY_KEY] = it }
+        }
+    }
 
     /** Members to mention while an "@…" is typed; groups only. */
     val mentions = MentionPicker(viewModelScope) { query ->
@@ -343,6 +347,10 @@ class ChatViewModel @Inject constructor(
 
     /** Messages selected to copy, forward or delete. */
     val selection = ChatSelection(properties = session::properties, messages = { this.messages.value })
+
+    init {
+        viewModelScope.launch { messages.collect(selection::reconcile) }
+    }
 
     val stickers = StickerPanel(viewModelScope, stickerRepository::tabs, stickerRepository::stickers, ::showError)
 
@@ -945,6 +953,7 @@ class ChatViewModel @Inject constructor(
 private const val TAG = "ChatViewModel"
 
 private const val DRAFT_KEY = "draft"
+private const val DRAFT_REPLY_KEY = "draftReply"
 
 /** How long a draft's reply waits for its message to load with the others before it's fetched. */
 private const val DRAFT_REPLY_WAIT_MS = 1_500L

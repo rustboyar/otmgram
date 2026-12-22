@@ -12,11 +12,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.core.view.WindowCompat
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -84,6 +86,35 @@ class ChatNavigationTest {
         fun requireTestEmulator() {
             assumeTrue(InstrumentationRegistry.getArguments().getString("virtualDevices") == "yes" && Build.HARDWARE.startsWith("ranchu"))
         }
+    }
+
+    @Test
+    fun selectingInterceptsDocumentAndReactionTaps() {
+        val activity = compose.activity
+        val message = MessageItem(
+            id = 1, isOutgoing = false, isService = false, senderName = null, forwardedFrom = null, replyTo = null,
+            text = "", media = MessageMedia.Document(1, "Notes.pdf", 1200, "application/pdf"), isMediaPlaceholder = false,
+            date = 0, isEdited = false, status = null, reactions = listOf(ReactionChip("🔥", "🔥", 1, false)),
+        )
+        var toggles = 0
+        compose.runOnUiThread {
+            activity.setContent {
+                CompositionLocalProvider(LocalFileRepository provides activity.files) {
+                    OtmgramTheme {
+                        MessageBubble(
+                            message, audio = { null }, onClick = { error("Opened menu") }, onLongClick = {},
+                            onReactionClick = { error("Reacted") }, onOpenMedia = { error("Opened media") }, onPlayVoice = VoiceActions.None,
+                            onVideoNoteSound = {}, selecting = true, onToggleSelected = { toggles++ },
+                        )
+                    }
+                }
+            }
+        }
+        for (tag in listOf("document", "reaction-🔥")) {
+            compose.onNodeWithTag(tag).assertDoesNotExist()
+            compose.onNodeWithTag(tag, useUnmergedTree = true).performTouchInput { click() }
+        }
+        compose.runOnIdle { assertEquals(2, toggles) }
     }
 
     @Test

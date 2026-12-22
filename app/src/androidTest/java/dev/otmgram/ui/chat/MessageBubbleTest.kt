@@ -119,7 +119,8 @@ class MessageBubbleTest {
     @Test
     fun selectionDoesNotExposeSpoilerText() {
         show(item(text = "our secret").copy(spans = listOf(TextSpan(4, 10, SpanKind.Spoiler))), selecting = true)
-        compose.onNodeWithText("our ••••••", useUnmergedTree = true).assertIsDisplayed()
+        // The selection row speaks a single masked preview. No descendant may expose the secret either.
+        compose.onNodeWithText("our ••••••").assertIsDisplayed()
         compose.onNodeWithText("secret", substring = true, useUnmergedTree = true).assertDoesNotExist()
     }
 

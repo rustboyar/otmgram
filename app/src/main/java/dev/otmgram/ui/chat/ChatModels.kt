@@ -2,6 +2,7 @@ package dev.otmgram.ui.chat
 
 import androidx.compose.runtime.Immutable
 import dev.otmgram.ui.ProfileRoute
+import org.drinkless.tdlib.TdApi
 
 data class ChatHeader(
     val title: String,
@@ -76,6 +77,8 @@ data class MessageItem(
     /** Rich messages can be copied, but the plain-text editor would lose their block structure. */
     val richPreview: String? = null,
     val choices: Choices? = null,
+    /** Original ranges for editing, including entities that have no display span. Never mutated. */
+    internal val editEntities: List<TdApi.TextEntity> = emptyList(),
 ) {
     val previewText: String get() = richPreview ?: text.maskedBy(spans.concealed())
 }

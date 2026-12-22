@@ -126,6 +126,7 @@
     <string name="composer_write_to">Write to %1$s</string>
     <string name="keyboard">Keyboard</string>
     <string name="stickers">Stickers</string>
+    <string name="record_voice">Record voice message</string>
     <string name="record_video_note">Record video circle</string>
     <string name="live_sharing">Sharing your live location</string>
     <string name="live_minutes_left">%1$d min left</string>

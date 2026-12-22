@@ -255,6 +255,22 @@ class ChatPartsTest {
     }
 
     @Test
+    fun `removing selected messages trims the count and exits when the last one goes`() {
+        val photo = item(1, "").copy(media = MessageMedia.Photo(10, 40, 40, null))
+        val caption = item(2, "caption")
+        val placeholder = item(3, "Photo").copy(isMediaPlaceholder = true)
+        val selection = ChatSelection({ allowed(true, true) }, { listOf(photo, caption, placeholder) })
+        selection.start(listOf(1, 2, 3))
+        assertTrue(selection.canCopy())
+        assertEquals("caption", selection.text())
+        selection.reconcile(listOf(photo, placeholder))
+        assertEquals(setOf(1L, 3L), selection.selected)
+        assertFalse(selection.canCopy())
+        selection.reconcile(emptyList())
+        assertFalse(selection.isActive)
+    }
+
+    @Test
     fun `copied text is in chat order, with senders`() {
         val messages = listOf(item(3, "third", "Lea"), item(2, "second"), item(1, "first", "Anna"))
         val selection = ChatSelection({ allowed(true, true) }, { messages })

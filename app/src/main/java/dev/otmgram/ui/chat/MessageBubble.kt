@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -72,9 +73,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
@@ -178,6 +181,7 @@ fun MessageBubble(
                 .then(
                     if (selecting) {
                         Modifier.toggleable(value = selected, onValueChange = { onToggleSelected() }, role = Role.Checkbox)
+                            .testTag("message-${message.id}")
                     } else {
                         Modifier.combinedClickable(interactionSource = null, indication = null, onLongClick = onLongClick, onClick = showMenu)
                     },
@@ -214,7 +218,14 @@ fun MessageBubble(
                     Spacer(Modifier.width(SENDER_AVATAR + 8.dp))
                 }
             }
-            Box(Modifier.weight(1f), contentAlignment = if (outgoing) Alignment.CenterEnd else Alignment.CenterStart) {
+            // The row is the only accessibility and keyboard target in selection mode.
+            val selectionContent = if (selecting) {
+                val preview = message.previewText.ifEmpty { message.media?.label().orEmpty() }
+                Modifier.focusProperties { canFocus = false }.clearAndSetSemantics { text = AnnotatedString(preview) }
+            } else {
+                Modifier
+            }
+            Box(Modifier.weight(1f).then(selectionContent), contentAlignment = if (outgoing) Alignment.CenterEnd else Alignment.CenterStart) {
                 Bubble(
                     message,
                     ring = ring,
@@ -237,6 +248,10 @@ fun MessageBubble(
                     onOpenAlbumItem = if (selecting) ({ onToggleSelected() }) else onOpenAlbumItem,
                     onCancelAlbumItem = onCancelAlbumItem.takeIf { !selecting },
                 )
+                // Intercept hits above all media controls, links and chips. Dragging still scrolls the list.
+                if (selecting) {
+                    Spacer(Modifier.matchParentSize().combinedClickable(onClick = onToggleSelected, onLongClick = onToggleSelected))
+                }
             }
         }
         if (failed && !selecting) {
@@ -323,7 +338,7 @@ private fun Bubble(
                 onLongClick = onLongClick,
                 onLongClickLabel = if (selecting) null else selectLabel,
             )
-            .testTag("message-${message.id}")
+            .then(if (selecting) Modifier else Modifier.testTag("message-${message.id}"))
             .padding(
                 horizontal = when {
                     bare -> 6.dp
