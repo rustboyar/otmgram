@@ -41,6 +41,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -61,6 +62,9 @@ import dev.otmgram.ui.theme.ChatAvatar
 import dev.otmgram.ui.theme.Otm
 import dev.otmgram.ui.theme.OtmIcons
 import dev.otmgram.ui.theme.OtmType
+import dev.otmgram.ui.videonote.CircleZoom
+import dev.otmgram.ui.videonote.ZoomReset
+import dev.otmgram.ui.videonote.circlePinch
 import kotlinx.coroutines.delay
 
 /** Stickers and video messages are shown without a bubble around them. */
@@ -110,7 +114,7 @@ fun MediaContent(
             }
             is MessageMedia.Animation -> Gif(media, onLongClick)
             is MessageMedia.VoiceNote -> VoiceNote(media, audio, outgoing, onPlayVoice, onLongClick)
-            is MessageMedia.VideoNote -> VideoNote(media, onVideoNoteSound, onLongClick)
+            is MessageMedia.VideoNote -> VideoNote(media, rememberDownloadedPath(media.fileId), onVideoNoteSound, onLongClick)
             is MessageMedia.Sticker -> StickerView(media, Modifier.size(STICKER_SIZE).semantics { contentDescription = description }.testTag("sticker-${media.kind}"))
             is MessageMedia.Location -> LocationPreview(media, outgoing, onOpen, onLongClick)
             is MessageMedia.Document -> DocumentContent(media, onLongClick, onCancelUpload)
@@ -218,8 +222,8 @@ private fun DownloadButton(file: OnDemandFile, label: String) {
 }
 
 @Composable
-private fun VideoNote(media: MessageMedia.VideoNote, onSound: () -> Unit, onLongClick: () -> Unit) {
-    val path = rememberDownloadedPath(media.fileId)
+internal fun VideoNote(media: MessageMedia.VideoNote, path: String?, onSound: () -> Unit, onLongClick: () -> Unit) {
+    val zoom = remember(media.fileId) { CircleZoom() }
     val description = media.label()
     var withSound by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
@@ -257,24 +261,33 @@ private fun VideoNote(media: MessageMedia.VideoNote, onSound: () -> Unit, onLong
             // Room for the ring around the video.
             .padding(6.dp)
             .clip(CircleShape)
+            .circlePinch(zoom, zoom::pinch)
             .combinedClickable(enabled = path != null, onLongClick = onLongClick) {
                 withSound = !withSound
-                if (withSound) onSound()
+                if (withSound) onSound() else zoom.reset()
             }
             .semantics { contentDescription = description }
             .testTag("videoNote"),
     ) {
+        val picture = Modifier.matchParentSize().graphicsLayer {
+            scaleX = zoom.scale
+            scaleY = zoom.scale
+            val radius = size.minDimension / 2f
+            translationX = zoom.offset.x * radius
+            translationY = zoom.offset.y * radius
+        }
         if (path != null) {
             LoopingVideo(
                 path,
-                Modifier.matchParentSize(),
+                picture,
                 muted = !withSound,
-                onEnded = { withSound = false },
+                onEnded = { withSound = false; zoom.reset() },
                 onProgress = { progress = it },
             )
         } else {
-            TdImage(media.thumbnailFileId, media.minithumbnail, Modifier.matchParentSize())
+            TdImage(media.thumbnailFileId, media.minithumbnail, picture)
         }
+        ZoomReset({ zoom.scale }, zoom::reset, Modifier.align(Alignment.TopCenter))
         // Next to the duration rather than in a corner, which the circle cuts off.
         Label(formatDuration(media.duration), Modifier.align(Alignment.BottomCenter)) {
             if (!withSound) {

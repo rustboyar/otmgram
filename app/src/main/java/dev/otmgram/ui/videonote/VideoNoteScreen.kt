@@ -6,9 +6,11 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.MirrorMode
 import androidx.camera.core.Preview
+import androidx.camera.core.ZoomState
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.video.ExperimentalPersistentRecording
@@ -44,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.otmgram.R
@@ -121,7 +125,7 @@ fun VideoNoteScreen(onDone: () -> Unit, modifier: Modifier = Modifier, onSent: (
                 CircularProgressIndicator(color = Otm.NightText, strokeWidth = 2.5.dp)
                 Text(stringResource(R.string.sending), style = OtmType.Body, color = Otm.NightSoft)
             }
-            else -> Recorder(
+            else -> VideoNoteRecorder(
                 viewModel.chatTitle,
                 newFile = viewModel::newRecordingFile,
                 onFinished = { take, event -> onRecorded(viewModel, take, event) },
@@ -137,7 +141,7 @@ fun VideoNoteScreen(onDone: () -> Unit, modifier: Modifier = Modifier, onSent: (
 @OptIn(ExperimentalPersistentRecording::class)
 @SuppressLint("MissingPermission") // Only shown once camera and microphone are granted.
 @Composable
-private fun Recorder(
+internal fun VideoNoteRecorder(
     chatTitle: String,
     newFile: () -> File,
     /** A take ended: sent, dropped or failed. */
@@ -161,7 +165,7 @@ private fun Recorder(
             .build()
         VideoCapture.Builder(recorder).setMirrorMode(MirrorMode.MIRROR_MODE_ON_FRONT_ONLY).build()
     }
-    var videoCapture by remember { mutableStateOf<VideoCapture<Recorder>?>(null) }
+    var camera by remember(front) { mutableStateOf<Camera?>(null) }
     var recording by remember { mutableStateOf<Recording?>(null) }
     var take by remember { mutableStateOf<Take?>(null) }
     var elapsedMs by remember { mutableLongStateOf(0L) }
@@ -169,10 +173,9 @@ private fun Recorder(
     LaunchedEffect(front) {
         val provider = ProcessCameraProvider.awaitInstance(context)
         val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
-        val camera = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+        val selector = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
         provider.unbindAll()
-        provider.bindToLifecycle(lifecycleOwner, camera, preview, capture)
-        videoCapture = capture
+        camera = provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
     }
     // Leaving the screen (or rotating it) discards a recording in progress, and frees the
     // camera, which would otherwise stay on until the screen's lifecycle ends.
@@ -218,7 +221,10 @@ private fun Recorder(
             verticalArrangement = Arrangement.Center,
         ) {
             Box(Modifier.size(RING_SIZE), contentAlignment = Alignment.Center) {
-                AndroidView({ previewView }, Modifier.size(PREVIEW_SIZE).clip(CircleShape).testTag("cameraPreview"))
+                Box(Modifier.size(PREVIEW_SIZE).clip(CircleShape).testTag("cameraPreview")) {
+                    AndroidView({ previewView }, Modifier.matchParentSize())
+                    camera?.let { CameraZoom(it, Modifier.matchParentSize()) }
+                }
                 val progress = (elapsedMs / (MAX_SECONDS * 1000f)).coerceIn(0f, 1f)
                 val palette = Otm
                 Canvas(Modifier.matchParentSize()) {
@@ -251,17 +257,16 @@ private fun Recorder(
                     .padding(6.dp)
                     .clip(CircleShape)
                     .background(Otm.NightText)
-                    .clickable(enabled = videoCapture != null) {
+                    .clickable(enabled = active != null || camera != null) {
                         if (active != null) {
                             take?.send = true
                             active.stop()
                             return@clickable
                         }
-                        val bound = videoCapture ?: return@clickable
                         val file = newFile()
                         val thisTake = Take(file).also { take = it }
                         val output = FileOutputOptions.Builder(file).setDurationLimitMillis(MAX_SECONDS * 1000L).build()
-                        recording = bound.output.prepareRecording(context, output)
+                        recording = capture.output.prepareRecording(context, output)
                             // Goes on while the camera is switched.
                             .asPersistentRecording()
                             .withAudioEnabled()
@@ -292,8 +297,31 @@ private fun Recorder(
     }
 }
 
+/** Zoom the bound camera so the recording and the viewfinder share the same crop. */
+@Composable
+private fun CameraZoom(camera: Camera, modifier: Modifier = Modifier) {
+    val owner = LocalLifecycleOwner.current
+    val zoom = camera.cameraInfo.zoomState
+    var ratio by remember(zoom) { mutableFloatStateOf(zoom.value?.zoomRatio ?: 1f) }
+    DisposableEffect(zoom, owner) {
+        val observer = Observer<ZoomState> { ratio = it.zoomRatio }
+        zoom.observe(owner, observer)
+        onDispose { zoom.removeObserver(observer) }
+    }
+    Box(
+        modifier.circlePinch(camera) { factor, _, _ ->
+            val state = zoom.value ?: return@circlePinch
+            val next = (state.zoomRatio * factor).coerceIn(state.minZoomRatio, state.maxZoomRatio)
+            if (next != state.zoomRatio) camera.cameraControl.setZoomRatio(next)
+        },
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        ZoomReset({ ratio }, { camera.cameraControl.setZoomRatio(1f) })
+    }
+}
+
 /** One recording; [send] once the user asked for it to be sent. */
-private class Take(val file: File) {
+internal class Take(val file: File) {
     @Volatile
     var send = false
 }
