@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.otmgram.R
+import dev.otmgram.core.AppClock
 import dev.otmgram.core.Strings
 import dev.otmgram.core.launchLogged
 import dev.otmgram.core.media.AudioPlayer
@@ -96,6 +97,7 @@ class ProfileViewModel @Inject constructor(
     private val messages: MessageRepository,
     private val audioPlayer: AudioPlayer,
     private val strings: Strings,
+    private val clock: AppClock,
 ) : ViewModel() {
 
     private val route = savedState.toRoute<ProfileRoute>()
@@ -198,7 +200,7 @@ class ProfileViewModel @Inject constructor(
             id = user.id,
             isGroup = false,
             name = user.fullName().ifEmpty { strings.get(R.string.deleted_account) },
-            subtitle = if (isBot) strings.get(R.string.status_bot) else lastSeen(user.status, strings),
+            subtitle = if (isBot) strings.get(R.string.status_bot) else lastSeen(user.status, strings, clock = clock.format.value),
             photoFileId = user.profilePhoto?.big?.id,
             minithumbnail = user.profilePhoto?.minithumbnail?.data,
             details = listOfNotNull(
@@ -267,7 +269,7 @@ class ProfileViewModel @Inject constructor(
         return Member(
             userId = userId,
             name = user.fullName().ifEmpty { strings.get(R.string.deleted_account) },
-            status = if (user.type is TdApi.UserTypeBot) strings.get(R.string.status_bot) else lastSeen(user.status, strings),
+            status = if (user.type is TdApi.UserTypeBot) strings.get(R.string.status_bot) else lastSeen(user.status, strings, clock = clock.format.value),
             role = role,
             photoFileId = user.profilePhoto?.small?.id,
             minithumbnail = user.profilePhoto?.minithumbnail?.data,

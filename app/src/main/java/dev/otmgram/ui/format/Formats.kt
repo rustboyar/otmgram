@@ -1,7 +1,9 @@
 package dev.otmgram.ui.format
 
 import android.text.format.DateUtils
+import androidx.compose.runtime.compositionLocalOf
 import dev.otmgram.R
+import dev.otmgram.core.ClockFormat
 import dev.otmgram.core.Strings
 import org.drinkless.tdlib.TdApi
 import java.text.DateFormat
@@ -16,14 +18,16 @@ import java.util.Locale
 // How times, dates, durations and sizes read across the app. "Now" and the time zone are
 // parameters, so tests can fix them.
 
+@Suppress("ComposeCompositionLocalUsage")
+val LocalClockFormat = compositionLocalOf { ClockFormat.Hour24 }
+
 /** The day of a Unix time, where the phone is. */
 fun localDay(unixTime: Int, zone: ZoneId = ZoneId.systemDefault()): LocalDate =
     Instant.ofEpochSecond(unixTime.toLong()).atZone(zone).toLocalDate()
 
-/** "19:01", as the phone shows times: a message's time. */
-fun formatTime(unixTime: Int, zone: ZoneId = ZoneId.systemDefault()): String =
-    Instant.ofEpochSecond(unixTime.toLong()).atZone(zone)
-        .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+/** A message's time, in the chosen format. */
+fun formatTime(unixTime: Int, zone: ZoneId = ZoneId.systemDefault(), clock: ClockFormat = ClockFormat.Hour24): String =
+    clock.format(Instant.ofEpochSecond(unixTime.toLong()).atZone(zone).toLocalTime())
 
 /**
  * In the chat list: the time for today, the weekday within the last week, the date otherwise,
@@ -34,10 +38,11 @@ fun chatListDate(
     today: LocalDate = LocalDate.now(),
     zone: ZoneId = ZoneId.systemDefault(),
     locale: Locale = Locale.getDefault(),
+    clock: ClockFormat = ClockFormat.Hour24,
 ): String {
     val dateTime = Instant.ofEpochSecond(unixTime.toLong()).atZone(zone)
     return when {
-        dateTime.toLocalDate() == today -> dateTime.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))
+        dateTime.toLocalDate() == today -> clock.format(dateTime.toLocalTime())
         dateTime.toLocalDate().isAfter(today.minusDays(7)) -> dateTime.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
         else -> dateTime.format(DAY_FIRST)
     }
@@ -56,23 +61,23 @@ fun dayLabel(
 }
 
 /** When something was posted, in the viewer: "Today, 19:01", or the date. */
-fun postedAt(unixTime: Int, strings: Strings, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): String {
+fun postedAt(unixTime: Int, strings: Strings, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault(), clock: ClockFormat = ClockFormat.Hour24): String {
     val day = when (localDay(unixTime, zone)) {
         today -> strings.get(R.string.day_today)
         today.minusDays(1) -> strings.get(R.string.day_yesterday)
         else -> localDay(unixTime, zone).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
     }
-    return strings.get(R.string.day_and_time, day, formatTime(unixTime, zone))
+    return strings.get(R.string.day_and_time, day, formatTime(unixTime, zone, clock))
 }
 
 /** When a scheduled message goes: "Today, 20:00", "Tomorrow, 09:00", "Friday, 30 October, 09:00". */
-fun sendsAt(unixTime: Int, strings: Strings, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): String {
+fun sendsAt(unixTime: Int, strings: Strings, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault(), clock: ClockFormat = ClockFormat.Hour24): String {
     val day = when (localDay(unixTime, zone)) {
         today -> strings.get(R.string.day_today)
         today.plusDays(1) -> strings.get(R.string.day_tomorrow)
         else -> dayLabel(unixTime, today, zone)
     }
-    return strings.get(R.string.day_and_time, day, formatTime(unixTime, zone))
+    return strings.get(R.string.day_and_time, day, formatTime(unixTime, zone, clock))
 }
 
 /** "online", "last seen at 19:01", "last seen recently". */
@@ -81,11 +86,12 @@ fun lastSeen(
     strings: Strings,
     today: LocalDate = LocalDate.now(),
     zone: ZoneId = ZoneId.systemDefault(),
+    clock: ClockFormat = ClockFormat.Hour24,
 ): String? = when (status) {
     is TdApi.UserStatusOnline -> strings.get(R.string.status_online)
     is TdApi.UserStatusOffline -> {
         val time = Instant.ofEpochSecond(status.wasOnline.toLong()).atZone(zone)
-        if (time.toLocalDate() == today) strings.get(R.string.status_last_seen_at, time.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)))
+        if (time.toLocalDate() == today) strings.get(R.string.status_last_seen_at, clock.format(time.toLocalTime()))
         else strings.get(R.string.status_last_seen_on, time.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)))
     }
     is TdApi.UserStatusRecently -> strings.get(R.string.status_recently)

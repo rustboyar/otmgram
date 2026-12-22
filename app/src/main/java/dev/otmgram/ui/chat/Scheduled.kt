@@ -1,6 +1,5 @@
 package dev.otmgram.ui.chat
 
-import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -43,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.otmgram.R
+import dev.otmgram.core.ClockFormat
+import dev.otmgram.ui.format.LocalClockFormat
 import dev.otmgram.ui.format.sendsAt
 import dev.otmgram.ui.rememberStrings
 import dev.otmgram.ui.theme.IconBtn
@@ -111,7 +111,7 @@ internal fun SendLaterSheet(title: String, onPick: (sendAt: Int) -> Unit, onDism
     OtmSheet(onDismiss) {
         Text(title, style = OtmType.BarTitle.copy(fontSize = 20.sp), color = Otm.Ink, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp))
         options.forEachIndexed { index, option ->
-            SheetChoice(stringResource(option.label), sendsAt(option.sendAt, strings), "sendLater-$index") { onPick(option.sendAt) }
+            SheetChoice(stringResource(option.label), sendsAt(option.sendAt, strings, clock = LocalClockFormat.current), "sendLater-$index") { onPick(option.sendAt) }
         }
         SheetChoice(stringResource(R.string.send_later_pick), null, "sendLaterPick") { picking = true }
     }
@@ -138,7 +138,6 @@ private fun SheetChoice(label: String, detail: String?, tag: String, onClick: ()
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DateTimePicker(onPick: (sendAt: Int) -> Unit, onDismiss: () -> Unit) {
-    val context = LocalContext.current
     val today = remember { LocalDate.now() }
 
     // The picker's days are UTC midnights.
@@ -170,7 +169,7 @@ private fun DateTimePicker(onPick: (sendAt: Int) -> Unit, onDismiss: () -> Unit)
         }
     } else {
         val soon = remember { LocalTime.now().plusHours(1) }
-        val timeState = rememberTimePickerState(soon.hour, 0, is24Hour = DateFormat.is24HourFormat(context))
+        val timeState = rememberTimePickerState(soon.hour, 0, is24Hour = LocalClockFormat.current == ClockFormat.Hour24)
         OtmDialog(
             title = stringResource(R.string.send_later_time),
             onDismiss = onDismiss,
@@ -213,7 +212,7 @@ internal fun ScheduledSheet(
             items(scheduled, key = { it.message.id }) { item ->
                 val message = item.message
                 Column(Modifier.fillMaxWidth().testTag("scheduled-${message.id}"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(sendsAt(item.sendAt, strings), style = OtmType.Secondary, color = Otm.Slate)
+                    Text(sendsAt(item.sendAt, strings, clock = LocalClockFormat.current), style = OtmType.Secondary, color = Otm.Slate)
                     Text(
                         message.previewText.ifEmpty { message.media?.label().orEmpty() },
                         style = OtmType.Body,

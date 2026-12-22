@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import dev.otmgram.R
+import dev.otmgram.core.ClockFormat
 import dev.otmgram.core.media.FilmLook
 import dev.otmgram.di.SettingsStore
 import kotlinx.coroutines.flow.Flow
@@ -55,6 +56,7 @@ enum class Appearance(@StringRes val label: Int) {
 }
 
 private val BOOKMARKS = stringSetPreferencesKey("bookmarks")
+private val TIME_FORMAT = stringPreferencesKey("time_format")
 private val APPEARANCE = stringPreferencesKey("appearance")
 private val NOTIFICATION_MODE = stringPreferencesKey("notification_mode")
 private val CHECK_INTERVAL = stringPreferencesKey("check_interval")
@@ -85,6 +87,13 @@ class AppSettings @Inject constructor(
 
     suspend fun clearBookmarks() {
         settings.edit { it.remove(BOOKMARKS) }
+    }
+
+    /** Null follows the phone's clock. */
+    val timeFormat = settings.data.map { prefs -> ClockFormat.entries.find { it.name == prefs[TIME_FORMAT] } }
+
+    suspend fun setTimeFormat(format: ClockFormat?) {
+        settings.edit { if (format == null) it.remove(TIME_FORMAT) else it[TIME_FORMAT] = format.name }
     }
 
     val appearance = settings.data.map { prefs -> Appearance.entries.find { it.name == prefs[APPEARANCE] } ?: Appearance.System }

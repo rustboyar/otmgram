@@ -19,6 +19,7 @@ import androidx.core.location.LocationListenerCompat
 import dagger.hilt.android.AndroidEntryPoint
 import dev.otmgram.MainActivity
 import dev.otmgram.R
+import dev.otmgram.core.AppClock
 import dev.otmgram.core.log.AppLog
 import dev.otmgram.core.td.TdException
 import dev.otmgram.core.td.TelegramClient
@@ -34,8 +35,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.drinkless.tdlib.TdApi
-import java.text.DateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
@@ -50,6 +51,8 @@ import javax.inject.Inject
 class LiveLocationService : Service() {
 
     @Inject lateinit var td: TelegramClient
+
+    @Inject lateinit var clock: AppClock
 
     @Inject lateinit var locations: LocationSource
 
@@ -69,6 +72,9 @@ class LiveLocationService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        scope.launch {
+            clock.format.collect { sharing.share.value?.let { startForeground(it) } }
+        }
         // Sharing ends with the session: logging out, or the account being logged out elsewhere.
         scope.launch {
             td.authorizationState.collect {
@@ -263,7 +269,7 @@ class LiveLocationService : Service() {
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, getString(R.string.live_channel), NotificationManager.IMPORTANCE_LOW),
         )
-        val until = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(share.endsAt * 1000L))
+        val until = clock.format.value.format(Instant.ofEpochSecond(share.endsAt.toLong()).atZone(ZoneId.systemDefault()).toLocalTime())
         val stop = PendingIntent.getService(
             this, REQUEST_STOP, Intent(this, LiveLocationService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -274,6 +280,7 @@ class LiveLocationService : Service() {
             .setContentText(getString(R.string.live_text, share.chatTitle, until))
             .setContentIntent(open)
             .addAction(0, getString(R.string.live_stop), stop)
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
             .build()
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)

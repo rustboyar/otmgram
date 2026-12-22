@@ -6,6 +6,7 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 ## Unreleased
 
 ### Added
+- Choose System, 24-hour or 12-hour time with AM/PM in Settings. The scheduling picker follows the same choice.
 - Pinch the camera preview to zoom before or while recording a video circle. Tap the zoom level to reset.
 
 ### Changed

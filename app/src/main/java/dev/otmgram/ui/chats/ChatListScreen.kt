@@ -65,6 +65,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.otmgram.R
 import dev.otmgram.sync.MessagesNotification
+import dev.otmgram.ui.format.LocalClockFormat
 import dev.otmgram.ui.format.chatListDate
 import dev.otmgram.ui.highlightMatches
 import dev.otmgram.ui.openNotificationSettings
@@ -276,7 +277,7 @@ private fun FoundRow(message: FoundMessage, query: String, onClick: () -> Unit) 
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(chat.title, style = OtmType.Name, color = Otm.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text(chatListDate(message.date), style = OtmType.Secondary, color = Otm.InkSoft, modifier = Modifier.padding(start = 8.dp))
+                Text(chatListDate(message.date, clock = LocalClockFormat.current), style = OtmType.Secondary, color = Otm.InkSoft, modifier = Modifier.padding(start = 8.dp))
             }
             Text(
                 highlightMatches(message.text, query, Otm.Mark),
@@ -387,7 +388,7 @@ private fun ChatRow(chat: ChatItem, highlight: String, onClick: () -> Unit, onLo
                     }
                 }
                 chat.date?.let {
-                    Text(chatListDate(it), style = OtmType.Secondary, color = Otm.InkSoft, modifier = Modifier.padding(start = 8.dp))
+                    Text(chatListDate(it, clock = LocalClockFormat.current), style = OtmType.Secondary, color = Otm.InkSoft, modifier = Modifier.padding(start = 8.dp))
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {

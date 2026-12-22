@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +47,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.otmgram.BuildConfig
 import dev.otmgram.R
+import dev.otmgram.core.ClockFormat
 import dev.otmgram.core.log.LogArchive
 import dev.otmgram.data.Appearance
 import dev.otmgram.data.CacheLimit
@@ -54,6 +56,7 @@ import dev.otmgram.data.SendQuality
 import dev.otmgram.data.StorageKind
 import dev.otmgram.data.StorageUsage
 import dev.otmgram.ui.chat.SelectionMark
+import dev.otmgram.ui.format.LocalClockFormat
 import dev.otmgram.ui.format.formatSize
 import dev.otmgram.ui.media.openLink
 import dev.otmgram.ui.theme.Card
@@ -68,6 +71,7 @@ import dev.otmgram.ui.theme.ScreenBar
 import dev.otmgram.ui.theme.SoftButton
 import dev.otmgram.ui.theme.TextAction
 import dev.otmgram.ui.theme.paper
+import java.time.LocalTime
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -121,6 +125,9 @@ fun SettingsScreen(onBack: () -> Unit, onChangeFolder: () -> Unit, modifier: Mod
                     }
                 }
             }
+
+            val timeFormat by viewModel.timeFormat.collectAsStateWithLifecycle()
+            TimeFormatCard(timeFormat, viewModel::setTimeFormat)
 
             viewModel.header?.let { header ->
                 Card {
@@ -291,6 +298,27 @@ private fun SwitchCard(title: String, subtitle: String, checked: Boolean, onChan
                 Title(title, subtitle)
             }
             OtmSwitch(checked, onCheckedChange = null)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TimeFormatCard(selected: ClockFormat?, onSelect: (ClockFormat?) -> Unit) {
+    Card {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.time_format), style = OtmType.Name, color = Otm.Ink, modifier = Modifier.weight(1f))
+            Text(
+                LocalClockFormat.current.format(LocalTime.of(18, 5)),
+                style = OtmType.Secondary,
+                color = Otm.InkSoft,
+                modifier = Modifier.testTag("timeExample"),
+            )
+        }
+        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip(stringResource(R.string.time_system), selected == null, { onSelect(null) }, Modifier.testTag("timeSystem"))
+            Chip(stringResource(R.string.time_24_hour), selected == ClockFormat.Hour24, { onSelect(ClockFormat.Hour24) }, Modifier.testTag("time24"))
+            Chip(stringResource(R.string.time_12_hour), selected == ClockFormat.Hour12, { onSelect(ClockFormat.Hour12) }, Modifier.testTag("time12"))
         }
     }
 }

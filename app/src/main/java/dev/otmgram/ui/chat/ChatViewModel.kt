@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.otmgram.R
+import dev.otmgram.core.AppClock
 import dev.otmgram.core.Strings
 import dev.otmgram.core.launchLogged
 import dev.otmgram.core.location.LiveLocationSharing
@@ -95,6 +96,7 @@ class ChatViewModel @Inject constructor(
     /** Develops picked photos in films, for the send preview. */
     val films: FilmPreviews,
     private val strings: Strings,
+    private val clock: AppClock,
     @ApplicationScope appScope: CoroutineScope,
 ) : ViewModel() {
 
@@ -419,7 +421,7 @@ class ChatViewModel @Inject constructor(
         is TdApi.ChatTypeSupergroup -> members(td.send(TdApi.GetSupergroup(type.supergroupId)).memberCount)
         is TdApi.ChatTypePrivate -> {
             val user = td.send(TdApi.GetUser(type.userId))
-            if (user.type is TdApi.UserTypeBot) strings.get(R.string.status_bot) else lastSeen(user.status, strings)
+            if (user.type is TdApi.UserTypeBot) strings.get(R.string.status_bot) else lastSeen(user.status, strings, clock = clock.format.value)
         }
         else -> null
     }
@@ -693,7 +695,7 @@ class ChatViewModel @Inject constructor(
             ScheduleTarget.Draft -> composer.send(sendAt)
             is ScheduleTarget.Message -> action { session.reschedule(target.messageId, sendAt) }
         }
-        notice = strings.get(R.string.scheduled_for, sendsAt(sendAt, strings))
+        notice = strings.get(R.string.scheduled_for, sendsAt(sendAt, strings, clock = clock.format.value))
     }
 
     fun sendScheduledNow(messageId: Long) = action { session.sendScheduledNow(messageId) }

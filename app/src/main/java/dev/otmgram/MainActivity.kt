@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
+import dev.otmgram.core.AppClock
 import dev.otmgram.data.Appearance
 import dev.otmgram.data.FileRepository
 import dev.otmgram.data.StickerRepository
@@ -23,6 +24,7 @@ import dev.otmgram.ui.AppRoot
 import dev.otmgram.ui.CallOverlay
 import dev.otmgram.ui.LocalCalls
 import dev.otmgram.ui.chat.LocalStickers
+import dev.otmgram.ui.format.LocalClockFormat
 import dev.otmgram.ui.incomingShare
 import dev.otmgram.ui.media.LocalFileRepository
 import dev.otmgram.ui.theme.OtmgramTheme
@@ -30,6 +32,9 @@ import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var clock: AppClock
 
     @Inject
     lateinit var calls: Calls
@@ -58,7 +63,12 @@ class MainActivity : ComponentActivity() {
         val openChatId = intent.getLongExtra(EXTRA_OPEN_CHAT, 0).takeIf { it != 0L }
         val share = incomingShare(intent)
         setContent {
-            CompositionLocalProvider(LocalFileRepository provides files, LocalStickers provides stickers, LocalCalls provides calls) {
+            CompositionLocalProvider(
+                LocalFileRepository provides files,
+                LocalStickers provides stickers,
+                LocalCalls provides calls,
+                LocalClockFormat provides clock.format.collectAsStateWithLifecycle().value,
+            ) {
                 val appearance = settings.appearance.collectAsStateWithLifecycle(Appearance.System).value
                 val dark = appearance == Appearance.Evening || (appearance == Appearance.System && isSystemInDarkTheme())
                 DisposableEffect(dark) {

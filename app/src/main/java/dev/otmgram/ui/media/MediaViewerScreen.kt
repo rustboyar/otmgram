@@ -73,7 +73,9 @@ import dev.otmgram.data.senderName
 import dev.otmgram.di.ApplicationScope
 import dev.otmgram.di.onMain
 import dev.otmgram.ui.MediaRoute
+import dev.otmgram.ui.format.LocalClockFormat
 import dev.otmgram.ui.format.postedAt
+import dev.otmgram.ui.rememberStrings
 import dev.otmgram.ui.theme.DarkSystemBars
 import dev.otmgram.ui.theme.IconBtn
 import dev.otmgram.ui.theme.Otm
@@ -127,9 +129,10 @@ fun MediaViewerScreen(onBack: () -> Unit, onAction: (Long, String) -> Unit, modi
             IconBtn(OtmIcons.Back, stringResource(R.string.close), onBack, tint = Otm.NightText, tag = "closeViewer")
             Column(Modifier.weight(1f).padding(start = 6.dp)) {
                 info?.let {
+                    val time = postedAt(it.date, rememberStrings(), clock = LocalClockFormat.current)
                     Text(it.sender, style = OtmType.Name, color = Otm.NightText, maxLines = 1)
                     Text(
-                        if (pages.size > 1) stringResource(R.string.viewer_position, it.time, pager.currentPage + 1, pages.size) else it.time,
+                        if (pages.size > 1) stringResource(R.string.viewer_position, time, pager.currentPage + 1, pages.size) else time,
                         style = OtmType.Secondary,
                         color = Otm.NightSoft,
                         modifier = Modifier.testTag("viewerPosition"),
@@ -283,7 +286,7 @@ sealed interface ViewerContent {
 data class ViewerPage(val messageId: Long, val content: ViewerContent, val caption: String, val saveAs: Pair<String, String>)
 
 /** Who sent it and when: "Rustem", "Today, 19:01". */
-data class ViewerInfo(val sender: String, val time: String)
+data class ViewerInfo(val sender: String, val date: Int)
 
 @HiltViewModel
 class MediaViewerViewModel @Inject constructor(
@@ -320,7 +323,7 @@ class MediaViewerViewModel @Inject constructor(
         val messageId: Long = savedState.toRoute<MediaRoute>().messageId
         viewModelScope.launchLogged(TAG, onError = { notice = strings.get(R.string.viewer_unavailable) }) {
             val message = td.send(TdApi.GetMessage(chatId, messageId))
-            info = ViewerInfo(sender(message), postedAt(message.date, strings))
+            info = ViewerInfo(sender(message), message.date)
             val album = if (message.mediaAlbumId == 0L) listOf(message) else albumOf(message)
             pages = album.mapNotNull(::page)
             startIndex = pages.indexOfFirst { it.messageId == messageId }.coerceAtLeast(0)

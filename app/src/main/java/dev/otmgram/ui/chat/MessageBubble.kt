@@ -94,6 +94,7 @@ import dev.otmgram.R
 import dev.otmgram.core.media.AudioState
 import dev.otmgram.core.td.TdException
 import dev.otmgram.ui.embed.MediaLink
+import dev.otmgram.ui.format.LocalClockFormat
 import dev.otmgram.ui.format.formatTime
 import dev.otmgram.ui.highlight
 import dev.otmgram.ui.media.TdImage
@@ -442,7 +443,7 @@ private fun TimeLine(message: MessageItem, onChip: Boolean, modifier: Modifier =
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            listOfNotNull(stringResource(R.string.edited).takeIf { message.isEdited }, formatTime(message.date)).joinToString(" "),
+            listOfNotNull(stringResource(R.string.edited).takeIf { message.isEdited }, formatTime(message.date, clock = LocalClockFormat.current)).joinToString(" "),
             style = OtmType.Time,
             color = if (message.status == MessageStatus.Failed) Otm.Error else Otm.Meta,
         )

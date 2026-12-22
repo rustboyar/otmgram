@@ -9,7 +9,11 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import dev.otmgram.core.AppClock
+import dev.otmgram.data.AppSettings
+import kotlinx.coroutines.CoroutineScope
 import javax.inject.Qualifier
+import javax.inject.Singleton
 
 /** The app's settings file, shared by the repositories that keep their settings in it. */
 @Qualifier
@@ -28,6 +32,11 @@ private val Context.notificationState by preferencesDataStore("notifications")
 @Module
 @InstallIn(SingletonComponent::class)
 object DataStoreModule {
+
+    @Provides
+    @Singleton
+    fun clock(@ApplicationContext context: Context, settings: AppSettings, @ApplicationScope scope: CoroutineScope) =
+        AppClock(context, settings.timeFormat, scope)
 
     @Provides
     @SettingsStore

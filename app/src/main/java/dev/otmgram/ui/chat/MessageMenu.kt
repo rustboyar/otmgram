@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.otmgram.R
+import dev.otmgram.ui.format.LocalClockFormat
 import dev.otmgram.ui.format.formatTime
 import dev.otmgram.ui.theme.ChatAvatar
 import dev.otmgram.ui.theme.DialogTags
@@ -165,7 +166,7 @@ fun MessageMenuOverlay(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(formatTime(message.date), style = OtmType.Time, color = Otm.Meta)
+                        Text(formatTime(message.date, clock = LocalClockFormat.current), style = OtmType.Time, color = Otm.Meta)
                         message.status?.let { StatusMark(it) }
                     }
                 }

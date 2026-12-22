@@ -45,6 +45,7 @@ import dev.otmgram.ui.chat.Label
 import dev.otmgram.ui.chat.VoiceActions
 import dev.otmgram.ui.chat.VoiceNote
 import dev.otmgram.ui.embed.MediaLink
+import dev.otmgram.ui.format.LocalClockFormat
 import dev.otmgram.ui.format.chatListDate
 import dev.otmgram.ui.format.formatDuration
 import dev.otmgram.ui.media.TdImage
@@ -161,7 +162,7 @@ private fun SharedRow(date: Int, onLongPress: (() -> Unit)?, caption: String? = 
         Row(verticalAlignment = Alignment.CenterVertically) {
             caption?.let { Text(it, style = OtmType.Secondary.copy(fontWeight = FontWeight.SemiBold), color = Otm.SlateDeep, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)) }
             Spacer(Modifier.weight(1f))
-            Text(chatListDate(date), style = OtmType.Time, color = Otm.InkSoft, modifier = Modifier.padding(start = 8.dp))
+            Text(chatListDate(date, clock = LocalClockFormat.current), style = OtmType.Time, color = Otm.InkSoft, modifier = Modifier.padding(start = 8.dp))
         }
         content()
     }
@@ -192,7 +193,7 @@ private fun LinkRow(link: SharedItem.Link, onOpenEmbed: (String) -> Unit, onLong
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(link.title, style = OtmType.Name, color = Otm.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text(chatListDate(link.date), style = OtmType.Time, color = Otm.InkSoft, modifier = Modifier.padding(start = 8.dp))
+                Text(chatListDate(link.date, clock = LocalClockFormat.current), style = OtmType.Time, color = Otm.InkSoft, modifier = Modifier.padding(start = 8.dp))
             }
             Text(link.url, style = OtmType.Secondary, color = Otm.SlateDeep, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // The message around the link, when there's more to it than the link.
@@ -231,7 +232,7 @@ private fun RoundRow(item: SharedItem.Round, onOpen: () -> Unit, onLongPress: ((
             )
             Text(formatDuration(item.round.duration), style = OtmType.Secondary, color = Otm.InkSoft)
         }
-        Text(chatListDate(item.date), style = OtmType.Time, color = Otm.InkSoft)
+        Text(chatListDate(item.date, clock = LocalClockFormat.current), style = OtmType.Time, color = Otm.InkSoft)
     }
 }
 

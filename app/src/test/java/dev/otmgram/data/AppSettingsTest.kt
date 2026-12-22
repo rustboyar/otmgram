@@ -4,9 +4,11 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import dev.otmgram.core.ClockFormat
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -30,6 +32,19 @@ class AppSettingsTest {
 
     @get:Rule
     val dir = TemporaryFolder()
+
+    @Test
+    fun `the clock follows Android by default and remembers an explicit choice`() = runTest {
+        val store = PreferenceDataStoreFactory.create(scope = backgroundScope) { dir.newFile("clock.preferences_pb").also { it.delete() } }
+        val settings = AppSettings(store)
+        assertNull(settings.timeFormat.first())
+        for (format in ClockFormat.entries) {
+            settings.setTimeFormat(format)
+            assertEquals(format, AppSettings(store).timeFormat.first())
+        }
+        settings.setTimeFormat(null)
+        assertNull(AppSettings(store).timeFormat.first())
+    }
 
     @Test
     fun `the quality carries on from Compress, on or off`() = runTest {

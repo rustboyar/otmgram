@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import dev.otmgram.R
 import dev.otmgram.core.location.LiveLocationSharing
 import dev.otmgram.core.location.MapSnapshots
+import dev.otmgram.ui.format.LocalClockFormat
 import dev.otmgram.ui.format.dayLabel
 import dev.otmgram.ui.format.formatTime
 import dev.otmgram.ui.theme.ChatAvatar
@@ -171,7 +172,7 @@ fun PinnedSheet(pinned: List<SearchResult>, onGoTo: (messageId: Long) -> Unit, o
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        Text("${dayLabel(message.date)}, ${formatTime(message.date)}", style = OtmType.Time, color = Otm.InkFaint)
+                        Text("${dayLabel(message.date)}, ${formatTime(message.date, clock = LocalClockFormat.current)}", style = OtmType.Time, color = Otm.InkFaint)
                     }
                     Text(message.text, style = OtmType.Preview, color = Otm.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }

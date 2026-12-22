@@ -11,6 +11,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.otmgram.core.ClockFormat
 import dev.otmgram.core.launchLogged
 import dev.otmgram.core.log.AppLog
 import dev.otmgram.core.log.LogArchive
@@ -65,6 +66,12 @@ class SettingsViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val checkInterval = settings.checkInterval.stateIn(viewModelScope, SharingStarted.Eagerly, CheckInterval.Minutes15)
+    val timeFormat = settings.timeFormat.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun setTimeFormat(format: ClockFormat?) {
+        viewModelScope.launch { settings.setTimeFormat(format) }
+    }
+
     val appearance = settings.appearance.stateIn(viewModelScope, SharingStarted.Eagerly, Appearance.System)
     fun setAppearance(mode: Appearance) {
         viewModelScope.launch { settings.setAppearance(mode) }

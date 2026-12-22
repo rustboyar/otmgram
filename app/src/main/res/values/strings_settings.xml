@@ -72,6 +72,10 @@
     <!-- The last lines of Settings: the version, and where its source is -->
     <string name="about_version">Otmgram %1$s · free software under the GPL-3.0</string>
     <string name="about_source">Source code</string>
+    <string name="time_format">Time format</string>
+    <string name="time_system">System</string>
+    <string name="time_24_hour">24-hour</string>
+    <string name="time_12_hour">12-hour</string>
     <string name="appearance_title">Appearance</string>
     <string name="appearance_hint">Choose the light for your chats.</string>
     <string name="appearance_day">Day</string>
