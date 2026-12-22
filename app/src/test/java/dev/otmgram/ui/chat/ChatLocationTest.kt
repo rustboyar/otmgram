@@ -129,12 +129,12 @@ class ChatLocationTest {
     fun `a live share that can't start says why, in its own chat only`() = runTest {
         location()
         runCurrent()
-        failures.emit(LiveFailure(OTHER_CHAT, locationOff = false, reason = "elsewhere"))
-        failures.emit(LiveFailure(CHAT, locationOff = false, reason = "PEER_ID_INVALID"))
-        failures.emit(LiveFailure(CHAT, locationOff = true, reason = null))
+        failures.emit(LiveFailure(OTHER_CHAT, locationOff = false))
+        failures.emit(LiveFailure(CHAT, locationOff = false))
+        failures.emit(LiveFailure(CHAT, locationOff = true))
         runCurrent()
         assertEquals(
-            listOf("Couldn't share your live location: PEER_ID_INVALID", "Couldn't get your location. Is location turned on?"),
+            listOf("Couldn’t share your live location. Check your connection and try again.", "Couldn't get your location. Is location turned on?"),
             notices,
         )
     }

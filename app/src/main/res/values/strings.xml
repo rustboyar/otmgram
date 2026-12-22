@@ -3,7 +3,7 @@
 
     <!-- Shared -->
     <string name="saved_messages">Saved Messages</string>
-    <string name="something_went_wrong">Something went wrong</string>
+    <string name="something_went_wrong">Something went wrong. Please try again.</string>
     <string name="tagline">One folder. Nothing else.</string>
     <string name="close">Close</string>
     <string name="cancel">Cancel</string>

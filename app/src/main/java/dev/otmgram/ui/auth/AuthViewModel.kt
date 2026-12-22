@@ -6,7 +6,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.otmgram.core.td.TdException
+import dev.otmgram.R
+import dev.otmgram.core.Strings
+import dev.otmgram.core.userMessage
 import dev.otmgram.data.AuthRepository
 import dev.otmgram.data.AuthState
 import kotlinx.coroutines.flow.SharingStarted
@@ -18,6 +20,7 @@ import javax.inject.Inject
 @HiltViewModel
 class AuthViewModel @Inject constructor(
     private val auth: AuthRepository,
+    private val strings: Strings,
 ) : ViewModel() {
 
     val state: StateFlow<AuthState> =
@@ -48,8 +51,8 @@ class AuthViewModel @Inject constructor(
             error = null
             try {
                 block()
-            } catch (e: TdException) {
-                error = e.error.message
+            } catch (e: Exception) {
+                error = e.userMessage(strings, R.string.error_sign_in)
             } finally {
                 busy = false
             }

@@ -308,7 +308,7 @@ private fun onRecorded(viewModel: VideoNoteViewModel, take: Take, event: VideoRe
     when {
         event.error == VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED -> viewModel.send(take.file)
         !take.send -> viewModel.drop(take.file)
-        event.hasError() -> viewModel.discard(take.file, event.cause?.message)
+        event.hasError() -> viewModel.discard(take.file)
         else -> viewModel.send(take.file)
     }
 }

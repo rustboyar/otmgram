@@ -118,7 +118,7 @@ class LiveLocationService : Service() {
         try {
             val first = locations.current() ?: run {
                 AppLog.w(TAG, "Live location: no location (off?)")
-                sharing.failed(LiveFailure(chatId, locationOff = true, reason = null))
+                sharing.failed(LiveFailure(chatId, locationOff = true))
                 return quit()
             }
             sharing.share.value?.let { sharing.update(it.copy(located = true)) }
@@ -139,7 +139,7 @@ class LiveLocationService : Service() {
         } catch (e: Exception) {
             AppLog.w(TAG, "Live location sharing failed", e)
             // Only before it ran: a share that ended later shows as ended in the chat.
-            if (!sent) sharing.failed(LiveFailure(chatId, locationOff = false, reason = (e as? TdException)?.error?.message))
+            if (!sent) sharing.failed(LiveFailure(chatId, locationOff = false))
             quit()
         }
     }

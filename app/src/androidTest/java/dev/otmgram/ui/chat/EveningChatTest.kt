@@ -1,8 +1,11 @@
 package dev.otmgram.ui.chat
 
+import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,9 +13,13 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -32,6 +39,7 @@ import dev.otmgram.data.SendQuality
 import dev.otmgram.ui.incomingShare
 import dev.otmgram.ui.theme.Otm
 import dev.otmgram.ui.theme.OtmgramTheme
+import dev.otmgram.ui.theme.Palette
 import kotlinx.coroutines.runBlocking
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
@@ -96,6 +104,32 @@ class EveningChatTest {
     }
 
     @Test
+    fun multiShareChecksEveryGrantAndKeepsTheOriginalOrderAndCaption() {
+        val first = "content://photos.example/1".toUri()
+        val second = "content://photos.example/2".toUri()
+        val grants = mutableSetOf(first)
+        val receiver = object : ContextWrapper(context) {
+            override fun checkUriPermission(uri: Uri, pid: Int, uid: Int, modeFlags: Int): Int {
+                assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION, modeFlags)
+                return if (uri in grants) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED
+            }
+        }
+        val intent = Intent(Intent.ACTION_SEND_MULTIPLE)
+            .putExtra(Intent.EXTRA_TEXT, "Two photos")
+            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(second, first))
+        assertNull(receiver.incomingShare(intent))
+        grants += second
+        val share = checkNotNull(receiver.incomingShare(intent))
+        assertEquals("Two photos", share.text)
+        assertEquals(listOf(second, first), share.items)
+        grants -= first
+        assertNull(receiver.incomingShare(intent))
+        val privateFile = ("content://0@" + context.packageName + ".files/internal").toUri()
+        grants += privateFile
+        assertNull(receiver.incomingShare(intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(second, privateFile))))
+    }
+
+    @Test
     fun filterFilesAndVoteFromTheEveningChat() {
         var vote: Set<Int>? = null
         lateinit var search: ChatSearch
@@ -103,12 +137,18 @@ class EveningChatTest {
             val scope = rememberCoroutineScope()
             search = androidx.compose.runtime.remember { ChatSearch(scope, { _, _, _ -> SearchPage(emptyList()) }, {}, {}).apply { open() } }
             OtmgramTheme(true) {
-                Column(Modifier.fillMaxSize().background(Otm.Paper).safeDrawingPadding()) {
+                Column(Modifier.fillMaxSize().background(Otm.Paper).safeDrawingPadding().testTag("eveningChat")) {
                     SearchControls(search, true, {}, { emptyList() })
                     ChoicePanel(Choices(listOf(Choice(1, "Forest", false), Choice(0, "Lake", false)), enabled = true), false) { vote = it }
                 }
             }
         }
+        val screen = compose.onNodeWithTag("eveningChat").captureToImage().toPixelMap()
+        val paper = screen[screen.width - 2, screen.height - 2]
+        assertEquals(Palette(true).Paper, paper)
+        val label = compose.onNodeWithText("Forest", useUnmergedTree = true).captureToImage().toPixelMap()
+        val brightest = (0 until label.height).maxOf { y -> (0 until label.width).maxOf { x -> label[x, y].luminance() } }
+        assertTrue((brightest + 0.05f) / (paper.luminance() + 0.05f) >= 4.5f)
         compose.onNodeWithText(context.getString(R.string.filter_all)).performClick()
         compose.onNodeWithTag("filter-All").assertIsSelected()
         compose.onNodeWithText(context.getString(R.string.filter_files)).performClick()

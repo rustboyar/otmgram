@@ -32,8 +32,8 @@ data class LiveShare(
     val located: Boolean = false,
 )
 
-/** A share that couldn't start in [chatId]: [locationOff], or Telegram's [reason]. */
-data class LiveFailure(val chatId: Long, val locationOff: Boolean, val reason: String?)
+/** Whether the share failed because location was off. Service diagnostics stay out of the UI. */
+data class LiveFailure(val chatId: Long, val locationOff: Boolean)
 
 /** Starts and stops sharing live location (one chat at a time) via [LiveLocationService]. */
 @Singleton

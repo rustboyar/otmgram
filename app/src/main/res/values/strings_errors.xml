@@ -1,0 +1,19 @@
+<resources>
+    <string name="error_connection">Check your internet connection and try again.</string>
+    <string name="error_service_unavailable">Telegram is temporarily unavailable. Try again later.</string>
+    <string name="error_rate_limit">Too many attempts. Please wait before trying again.</string>
+    <string name="error_file_missing">This file is no longer available. Choose it again.</string>
+    <string name="error_permission">Access denied. Check Otmgram’s permissions in Android settings.</string>
+    <string name="error_sign_in">Couldn’t complete sign-in. Please try again.</string>
+    <string name="error_phone_number">Check the phone number and country code.</string>
+    <string name="error_phone_banned">Telegram has blocked this phone number.</string>
+    <string name="error_login_code">The code is incorrect. Check it and try again.</string>
+    <string name="error_code_expired">This code has expired. Request a new one.</string>
+    <string name="error_password">Incorrect password. Please try again.</string>
+    <string name="error_edit_expired">The time limit for editing this message has passed.</string>
+    <string name="error_unchanged">This message hasn’t changed.</string>
+    <string name="error_chat_read_only">You can’t send text messages in this chat.</string>
+    <string name="error_message_length">This message is too long. Split it into shorter messages.</string>
+    <string name="error_caption_length">This caption is too long. Shorten it and try again.</string>
+    <string name="error_pin_limit">Unpin a chat before pinning another one.</string>
+</resources>

@@ -12,16 +12,15 @@
     <!-- Notices in a chat -->
     <string name="notice_downloading">Downloading %1$s…</string>
     <string name="notice_saved_to_downloads">Saved to Downloads</string>
-    <string name="notice_cant_record">Can\'t record: %1$s</string>
+    <string name="notice_cant_record">Couldn’t start recording. Check microphone access and try again.</string>
     <string name="notice_no_location">Couldn\'t get your location. Is location turned on?</string>
     <string name="notice_message_not_found">Message not found</string>
     <string name="notice_cant_delete">These messages can\'t be deleted</string>
     <string name="notice_forwarded">Forwarded to %1$s</string>
 
     <!-- Recording a video message -->
-    <string name="video_note_send_failed">Couldn\'t send: %1$s</string>
-    <string name="video_note_record_failed">Recording failed: %1$s</string>
-    <string name="video_note_unknown_error">unknown error</string>
+    <string name="video_note_send_failed">Couldn’t send the video circle. Please try again.</string>
+    <string name="video_note_record_failed">Couldn’t record the video circle. Check camera and microphone access and available storage.</string>
 
     <!-- How long to share live location -->
     <string name="live_15_minutes">15 minutes</string>
@@ -209,7 +208,7 @@
     <string name="link_open_elsewhere">Open in app</string>
     <string name="link_cant_play">This one can\'t be played here.</string>
     <string name="notice_voice_cant_play">This voice message can\'t be played.</string>
-    <string name="notice_live_failed">Couldn\'t share your live location: %1$s</string>
+    <string name="notice_live_failed">Couldn’t share your live location. Check your connection and try again.</string>
     <string name="bookmark">Bookmark</string>
     <string name="unbookmark">Remove bookmark</string>
     <string name="bookmarks">Bookmarks</string>

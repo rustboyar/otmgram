@@ -71,7 +71,7 @@ class VideoNoteViewModel @Inject constructor(
     fun send(recording: File) {
         state = VideoNoteState.Processing
         lasting.launchLogged(TAG, onError = { e ->
-            error = strings.get(R.string.video_note_send_failed, e.userMessage(strings))
+            error = e.userMessage(strings, R.string.video_note_send_failed)
             state = VideoNoteState.Recording
         }) {
             val videoNote = transcoder.videoNote(recording)
@@ -86,9 +86,9 @@ class VideoNoteViewModel @Inject constructor(
         recording.delete()
     }
 
-    fun discard(recording: File, reason: String?) {
+    fun discard(recording: File) {
         recording.delete()
-        error = strings.get(R.string.video_note_record_failed, reason ?: strings.get(R.string.video_note_unknown_error))
+        error = strings.get(R.string.video_note_record_failed)
     }
 }
 

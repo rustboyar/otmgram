@@ -642,7 +642,7 @@ class ChatViewModel @Inject constructor(
             voiceRecorder.start()
         } catch (e: Exception) {
             voiceRecorder.cancel()
-            notice = strings.get(R.string.notice_cant_record, e.userMessage(strings))
+            notice = e.userMessage(strings, R.string.notice_cant_record)
         }
     }
 

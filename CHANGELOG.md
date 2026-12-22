@@ -25,6 +25,7 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 - Apply keeps an edit. Style opens text formatting. Filters, Reset and text Size each have distinct icons, and the gallery menu groups folders under Albums.
 
 ### Fixed
+- Sign-in, chat actions, live location and recording failures show recovery instructions without exposing Telegram codes or private file paths.
 - Fixing several typos in a message or caption keeps the formatting, links and mentions between edits.
 - A reply keeps its target when Android restores a newer draft or when the draft arrives during an edit.
 - Selection follows message deletions. Tapping a file or reaction toggles selection, and Copy appears only for text or captions.

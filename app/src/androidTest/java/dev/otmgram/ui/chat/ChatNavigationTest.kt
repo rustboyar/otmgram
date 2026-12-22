@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertTextContains
@@ -19,7 +20,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -28,6 +31,7 @@ import dev.otmgram.MainActivity
 import dev.otmgram.R
 import dev.otmgram.core.media.OutgoingFiles
 import dev.otmgram.data.Appearance
+import dev.otmgram.sync.CallPhase
 import dev.otmgram.ui.ChatRoute
 import dev.otmgram.ui.ChatsRoute
 import dev.otmgram.ui.IncomingShare
@@ -40,6 +44,9 @@ import dev.otmgram.ui.theme.OtmgramTheme
 import dev.otmgram.ui.theme.Palette
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
@@ -194,7 +201,66 @@ class ChatNavigationTest {
         compose.onNodeWithTag("query").assertDoesNotExist()
     }
 
-    private fun openChat(route: ChatRoute, share: IncomingShare? = null) {
+    @Test
+    fun chatViewModelRestoresTheDraftAndProtectsItFromFailedShareIntake() {
+        lateinit var model: ChatViewModel
+        openChat(ChatRoute(1234L)) { model = it }
+        val target = MessageItem(
+            id = 42, isOutgoing = false, isService = false, senderName = null, forwardedFrom = null, replyTo = null,
+            text = "Question", media = null, isMediaPlaceholder = false, date = 0, isEdited = false, status = null, reactions = emptyList(),
+        )
+        compose.runOnIdle {
+            assertEquals(1234L, model.chatId)
+            model.type("Private draft")
+            model.edit(target.copy(id = 43, text = "Old message", isOutgoing = true))
+            model.type("Edited message")
+            model.search.open()
+            model.selection.start(target)
+            model.reply(target)
+            assertFalse(model.search.isOpen)
+            assertFalse(model.selection.isActive)
+            assertEquals("Private draft", model.composer.text)
+            assertEquals(42L, model.composer.replyId)
+            model.reviewShare(IncomingShare("Shared", listOf("content://missing.example/item".toUri())))
+        }
+        compose.waitUntil(5000L) { model.shareFailed }
+        compose.runOnIdle {
+            assertEquals(0, model.copyingItem)
+            assertNull(model.outgoing.draft)
+            assertEquals("Private draft", model.composer.text)
+            assertEquals(42L, model.composer.replyId)
+            model.composer.cancel()
+            model.type("")
+        }
+    }
+
+    @Test
+    fun callsKeepsOneConfirmationAndIgnoresStaleControlsWithoutDialing() {
+        val calls = compose.activity.calls
+        compose.runOnIdle {
+            assertNull(calls.state.value)
+            try {
+                calls.offer(1L, "First", video = false)
+                val first = checkNotNull(calls.state.value)
+                assertEquals(CallPhase.Confirm, first.phase)
+                calls.offer(2L, "Second", video = false)
+                calls.minimize(true)
+                assertSame(first, calls.state.value)
+                calls.end()
+                assertNull(calls.state.value)
+                calls.offer(2L, "Second", video = false)
+                calls.controls(first.copy(muted = true))
+                val second = checkNotNull(calls.state.value)
+                assertEquals(2L, second.userId)
+                assertFalse(second.muted)
+                assertFalse(second.active)
+            } finally {
+                calls.end(discard = false, dismiss = true)
+            }
+        }
+    }
+
+    private fun openChat(route: ChatRoute, share: IncomingShare? = null, onReady: (ChatViewModel) -> Unit = {}) {
         compose.runOnUiThread {
             val activity = compose.activity
             activity.setContent {
@@ -206,7 +272,10 @@ class ChatNavigationTest {
                                 Text("Test chat", Modifier.clickable { nav.navigate(route) })
                             }
                             composable<ChatRoute> { entry ->
+                                val model = hiltViewModel<ChatViewModel>()
+                                SideEffect { onReady(model) }
                                 ChatScreen(
+                                    viewModel = model,
                                     resultsHandle = entry.savedStateHandle,
                                     share = share,
                                     onShareSent = { error("Opening a chat must not consume the share") },
