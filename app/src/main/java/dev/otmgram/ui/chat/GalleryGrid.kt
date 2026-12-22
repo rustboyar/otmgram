@@ -179,7 +179,7 @@ private fun GalleryTile(asset: GalleryAsset, index: Int, draft: MediaDraft<Uri>)
             }
             if (asset.duration != null || asset.gif) {
                 Row(
-                    Modifier.align(Alignment.BottomStart).padding(5.dp).background(Color.Black.copy(.64f), CircleShape).padding(horizontal = 6.dp, vertical = 2.dp),
+                    Modifier.align(Alignment.BottomStart).padding(5.dp).background(Otm.MediaScrim, CircleShape).padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (asset.duration != null) Icon(OtmIcons.Play, null, Modifier.size(13.dp), tint = Color.White)

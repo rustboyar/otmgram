@@ -1,6 +1,8 @@
 package dev.otmgram.ui.chat
 
 import android.content.Intent
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.Build
 import android.widget.TextView
 import androidx.activity.compose.setContent
@@ -8,12 +10,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.core.view.WindowCompat
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -21,6 +25,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.otmgram.MainActivity
 import dev.otmgram.R
 import dev.otmgram.core.media.OutgoingFiles
+import dev.otmgram.data.Appearance
 import dev.otmgram.ui.ChatRoute
 import dev.otmgram.ui.ChatsRoute
 import dev.otmgram.ui.IncomingShare
@@ -30,6 +35,7 @@ import dev.otmgram.ui.media.FullVideo
 import dev.otmgram.ui.media.LocalFileRepository
 import dev.otmgram.ui.media.ViewerContent
 import dev.otmgram.ui.theme.OtmgramTheme
+import dev.otmgram.ui.theme.Palette
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -40,6 +46,36 @@ import org.junit.Test
 
 class ChatNavigationTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun launchPaperAndSystemBarsFollowTheSavedAppearance() {
+        val activity = compose.activity
+        val appearance = activity.appearance
+        compose.waitUntil(5000L) { appearance.mode.value != null }
+        val original = checkNotNull(appearance.mode.value)
+        val systemDark = Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
+        fun checkMode(mode: Appearance, dark: Boolean) {
+            runBlocking { appearance.set(mode) }
+            compose.waitUntil(5000L) {
+                appearance.mode.value == mode && compose.runOnUiThread {
+                    val window = activity.window
+                    val bars = WindowCompat.getInsetsController(window, window.decorView)
+                    val matches = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                        activity.getColor(R.color.launch_paper) == Palette(dark).Paper.toArgb()
+                    matches && bars.isAppearanceLightStatusBars == !dark && bars.isAppearanceLightNavigationBars == !dark
+                }
+            }
+        }
+
+        try {
+            checkMode(Appearance.Day, false)
+            checkMode(Appearance.Evening, true)
+            checkMode(Appearance.System, systemDark)
+        } finally {
+            runBlocking { appearance.set(original) }
+        }
+    }
 
     companion object {
         // The real activity and chat view model use TDLib. Run only on a disposable emulator.

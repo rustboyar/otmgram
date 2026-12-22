@@ -140,7 +140,7 @@ they are. For building and testing, see [DEVELOPMENT.md](DEVELOPMENT.md).
 ## Design
 
 - "Misty sunrise": warm paper with a faint grain, a sky band with slate ridges over the chat list, apricot bubbles for your messages, slate as the one accent, soft unread pills. Fraunces only for the folder name, Inter for everything else (both OFL, bundled; Inter covers Latin and Cyrillic, Fraunces only Latin)
-- Day, Evening and System share one Compose palette interface. The selected appearance is persisted. Evening uses a moonlit mountain scene, dark surfaces and light system bar icons.
+- Day, Evening and System share one Compose palette interface. The main activity and widget picker wait for the saved appearance before their first draw. On Android 12+ the app synchronizes the choice with UiModeManager for subsequent launch windows. Android 10–11 skip the system window preview. Keep the launch colors in values and values-night in sync with Palette.Paper. Evening uses a moonlit mountain scene, dark surfaces and light system bar icons.
 - Built by hand in Compose: `ui/theme` holds the palette, type, line icons, and components (sky band, buttons, pills, fields, generated pattern avatars for chats without a photo, sheets, dialogs)
 - Things to tap that are drawn smaller than 48 dp keep 48 dp of room around them
 - Motion: quick enough not to wait for, slow enough to follow. Small changes take about 160 ms (bars fading between chat, search and selection; the menu growing from the tapped bubble; the jump button); chat rows fade in and move with a soft spring; scrolling to a message glides only the last 12 rows. Pages slide in 280 ms (`AppRoot`)

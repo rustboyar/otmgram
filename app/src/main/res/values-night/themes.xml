@@ -1,0 +1,7 @@
+<resources>
+    <color name="launch_paper">#161D24</color>
+    <style name="Theme.Otmgram.Base" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/launch_paper</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>

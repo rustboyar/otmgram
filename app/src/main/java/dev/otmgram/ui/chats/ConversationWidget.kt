@@ -9,7 +9,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.RemoteViews
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,13 +33,15 @@ import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.otmgram.MainActivity
 import dev.otmgram.R
+import dev.otmgram.ui.theme.AppAppearance
 import dev.otmgram.ui.theme.Otm
 import dev.otmgram.ui.theme.OtmType
-import dev.otmgram.ui.theme.OtmgramTheme
 import dev.otmgram.ui.theme.paper
+import dev.otmgram.ui.theme.setThemedContent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import javax.inject.Inject
 
 /**
  * A launcher tile for one chosen conversation. Its id and the title last shown are kept, in
@@ -112,6 +113,9 @@ class ConversationWidget : AppWidgetProvider() {
 
 @AndroidEntryPoint
 class WidgetPicker : ComponentActivity() {
+    @Inject
+    lateinit var appearance: AppAppearance
+
     private val model by viewModels<ChatListViewModel>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -122,30 +126,27 @@ class WidgetPicker : ComponentActivity() {
             finish()
             return
         }
-        setContent {
+        setThemedContent(appearance) {
             val chats by model.chats.collectAsStateWithLifecycle()
             var saving by remember { mutableStateOf(false) }
             var failed by remember { mutableStateOf(false) }
-            val dark = androidx.compose.foundation.isSystemInDarkTheme()
-            OtmgramTheme(dark) {
-                Column(Modifier.fillMaxSize().paper().safeDrawingPadding().padding(20.dp)) {
-                    Text(stringResource(R.string.widget_choose), color = Otm.Ink, style = OtmType.BarTitle)
-                    if (failed) Text(stringResource(R.string.widget_save_failed), color = Otm.Error, style = OtmType.Body)
-                    LazyColumn {
-                        items(chats.orEmpty(), key = { it.id }) { chat ->
-                            TextButton(enabled = !saving, onClick = {
-                                saving = true
-                                lifecycleScope.launch {
-                                    if (ConversationWidget.configure(this@WidgetPicker, id, chat.id, chat.title)) {
-                                        setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
-                                        finish()
-                                    } else {
-                                        saving = false
-                                        failed = true
-                                    }
+            Column(Modifier.fillMaxSize().paper().safeDrawingPadding().padding(20.dp)) {
+                Text(stringResource(R.string.widget_choose), color = Otm.Ink, style = OtmType.BarTitle)
+                if (failed) Text(stringResource(R.string.widget_save_failed), color = Otm.Error, style = OtmType.Body)
+                LazyColumn {
+                    items(chats.orEmpty(), key = { it.id }) { chat ->
+                        TextButton(enabled = !saving, onClick = {
+                            saving = true
+                            lifecycleScope.launch {
+                                if (ConversationWidget.configure(this@WidgetPicker, id, chat.id, chat.title)) {
+                                    setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+                                    finish()
+                                } else {
+                                    saving = false
+                                    failed = true
                                 }
-                            }, modifier = Modifier.fillMaxWidth()) { Text(chat.title) }
-                        }
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text(chat.title) }
                     }
                 }
             }

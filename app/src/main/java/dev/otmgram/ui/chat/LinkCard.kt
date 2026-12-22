@@ -107,7 +107,7 @@ internal fun LinkCardView(card: LinkCard, onOpen: () -> Unit, onLongClick: () ->
                     site,
                     color = Color.White,
                     style = OtmType.Time,
-                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Otm.Shade.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Otm.MediaScrim, RoundedCornerShape(10.dp))
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }

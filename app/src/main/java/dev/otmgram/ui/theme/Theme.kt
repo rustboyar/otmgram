@@ -71,8 +71,11 @@ class Palette(val evening: Boolean) {
     val NightSoft = Color(0xFFAAB3BA)
     val NightFaint = Color(0xFF7D8A94)
 
-    /** Dims what's behind a sheet, sits under white labels on pictures, casts shadows: dark by day and in the evening. */
+    /** Shadows and overlays must stay dark even when Ink becomes light. */
     val Shade = Color(0xFF1E2A33)
+    val SheetScrim = Color.Black.copy(alpha = if (evening) 0.45f else 0.25f)
+    val MediaScrim = Color.Black.copy(alpha = 0.64f)
+    val TimeChip = Card.copy(alpha = 0.92f)
 
     /** The sky near the horizon: the circle camera's progress ring. */
     val Peach = Color(0xFFF2C6A9)
@@ -171,7 +174,7 @@ private fun Palette.scheme() = (if (evening) darkColorScheme() else lightColorSc
     onError = OnSlate,
     errorContainer = ErrorSoft,
     onErrorContainer = Error,
-    scrim = Shade,
+    scrim = Color.Black,
 )
 
 private val shapes = Shapes(

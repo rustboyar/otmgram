@@ -30,6 +30,7 @@ import dev.otmgram.data.StorageRepository
 import dev.otmgram.data.StorageUsage
 import dev.otmgram.data.fullName
 import dev.otmgram.data.limitTo
+import dev.otmgram.ui.theme.AppAppearance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -54,6 +55,7 @@ class SettingsViewModel @Inject constructor(
     private val auth: AuthRepository,
     private val folders: FolderRepository,
     private val settings: AppSettings,
+    private val appAppearance: AppAppearance,
     private val storage: StorageRepository,
 ) : ViewModel() {
 
@@ -72,9 +74,9 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setTimeFormat(format) }
     }
 
-    val appearance = settings.appearance.stateIn(viewModelScope, SharingStarted.Eagerly, Appearance.System)
+    val appearance = appAppearance.mode
     fun setAppearance(mode: Appearance) {
-        viewModelScope.launch { settings.setAppearance(mode) }
+        viewModelScope.launch { appAppearance.set(mode) }
     }
 
     val notificationMode = settings.notificationMode.stateIn(viewModelScope, SharingStarted.Eagerly, NotificationMode.Interval)

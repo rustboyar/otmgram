@@ -438,7 +438,7 @@ private fun TimeLine(message: MessageItem, onChip: Boolean, modifier: Modifier =
     Row(
         modifier = modifier
             .padding(top = if (onChip) 4.dp else 0.dp)
-            .then(if (onChip) Modifier.clip(RoundedCornerShape(10.dp)).background(Otm.Card.copy(alpha = 0.8f)).padding(horizontal = 8.dp, vertical = 2.dp) else Modifier),
+            .then(if (onChip) Modifier.clip(RoundedCornerShape(10.dp)).background(Otm.TimeChip).padding(horizontal = 8.dp, vertical = 2.dp) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {

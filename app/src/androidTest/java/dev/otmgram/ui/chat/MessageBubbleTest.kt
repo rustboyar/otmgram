@@ -1,15 +1,21 @@
 package dev.otmgram.ui.chat
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -25,6 +31,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.otmgram.core.AndroidStrings
 import dev.otmgram.data.ChatHistory
 import dev.otmgram.data.StickerKind
+import dev.otmgram.ui.format.formatTime
+import dev.otmgram.ui.theme.ChatAvatar
 import dev.otmgram.ui.theme.OtmgramTheme
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
@@ -62,6 +70,38 @@ class MessageBubbleTest {
                 onVideoNoteSound = {}, selecting = selecting, selected = selected, onToggleSelected = onToggle,
                 onRetry = onRetry, onDiscard = onDiscard,
             )
+        }
+    }
+
+    @Test
+    fun eveningInitialTimestampAndDurationStayReadableOverWhite() {
+        val sticker = MessageMedia.Sticker(7, StickerKind.Video, 100, 100, thumbnailFileId = null)
+        val message = item(null, "🔥").copy(animatedEmoji = sticker)
+        compose.setContent {
+            OtmgramTheme(dark = true) {
+                Column(Modifier.background(Color.White)) {
+                    ChatAvatar(2L, "Maya", null, null)
+                    Label("0:23")
+                    MessageBubble(
+                        message, audio = { null }, onClick = {}, onLongClick = {}, onReactionClick = {}, onOpenMedia = {}, onPlayVoice = VoiceActions.None,
+                        onVideoNoteSound = {}, selecting = false, selected = false, onToggleSelected = {}, onRetry = {}, onDiscard = {},
+                    )
+                }
+            }
+        }
+
+        for (text in listOf("M", "0:23", formatTime(message.date))) {
+            val pixels = compose.onNodeWithText(text, useUnmergedTree = true).captureToImage().toPixelMap()
+            var darkest = 1f
+            var lightest = 0f
+            for (y in 0 until pixels.height) {
+                for (x in 0 until pixels.width) {
+                    val light = pixels[x, y].luminance()
+                    darkest = minOf(darkest, light)
+                    lightest = maxOf(lightest, light)
+                }
+            }
+            assertTrue("Low contrast for $text", (lightest + 0.05f) / (darkest + 0.05f) >= 4.5f)
         }
     }
 

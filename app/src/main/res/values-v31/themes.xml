@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.Otmgram" parent="Theme.Otmgram.Base">
+        <item name="android:windowSplashScreenBackground">@color/launch_paper</item>
+    </style>
+</resources>

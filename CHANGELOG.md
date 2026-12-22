@@ -24,6 +24,8 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 - Apply keeps an edit. Style opens text formatting. Filters, Reset and text Size each have distinct icons, and the gallery menu groups folders under Albums.
 
 ### Fixed
+- The first screen uses the saved appearance. On Android 12 and newer the launch splash follows it too.
+- Timestamps and video durations stay legible over bright backgrounds. Opening a sheet now darkens the chat in Evening.
 - Search continues past 100 matches. The counter starts at the newest match and shows a “+” while more results are available.
 - Conversation widgets save the title and chat together. Opening a chat from the launcher or a notification also works when Android reuses the activity.
 - Shared files are copied before Send becomes available, so leaving the chat after sending no longer interrupts access to the original files.
