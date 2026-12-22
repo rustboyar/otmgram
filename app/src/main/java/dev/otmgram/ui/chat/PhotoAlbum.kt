@@ -62,7 +62,7 @@ import dev.otmgram.ui.theme.TextAction
 import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItems
 
 @Composable
-internal fun PhotoRow(draft: MediaDraft<Uri>, add: () -> Unit) {
+internal fun PhotoRow(draft: MediaDraft<Uri>, videos: Set<Uri>, add: () -> Unit) {
     val scroll = rememberLazyListState()
     LaunchedEffect(draft.index) {
         if (draft.index >= 0 && scroll.layoutInfo.visibleItemsInfo.none { it.index == draft.index }) scroll.scrollToItem(draft.index)
@@ -73,7 +73,7 @@ internal fun PhotoRow(draft: MediaDraft<Uri>, add: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(horizontal = 4.dp),
         ) {
             itemsIndexed(draft.items, key = { _, uri -> uri }) { i, item ->
-                MediaTile(draft, item, i, false, Modifier.size(53.dp))
+                MediaTile(draft, item, i, false, item in videos, Modifier.size(53.dp))
             }
         }
         if (draft.items.size < MAX_PICKED_MEDIA) {
@@ -83,7 +83,7 @@ internal fun PhotoRow(draft: MediaDraft<Uri>, add: () -> Unit) {
 }
 
 @Composable
-private fun MediaTile(draft: MediaDraft<Uri>, item: Uri, index: Int, numbered: Boolean, modifier: Modifier = Modifier) {
+private fun MediaTile(draft: MediaDraft<Uri>, item: Uri, index: Int, numbered: Boolean, video: Boolean, modifier: Modifier = Modifier) {
     val selected = draft.active == item
     var failed by remember(item) { mutableStateOf(false) }
     val shape = RoundedCornerShape(if (numbered) 6.dp else 11.dp)
@@ -97,6 +97,14 @@ private fun MediaTile(draft: MediaDraft<Uri>, item: Uri, index: Int, numbered: B
             Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(26.dp).background(Otm.Slate, CircleShape).border(1.dp, Otm.OnSlate, CircleShape), contentAlignment = Alignment.Center) {
                 Text((index + 1).toString(), style = OtmType.Secondary, color = Otm.OnSlate)
             }
+        }
+        if (video) {
+            Icon(
+                OtmIcons.Play, stringResource(R.string.media_video_badge),
+                Modifier.align(Alignment.BottomStart).padding(3.dp).size(if (numbered) 24.dp else 18.dp)
+                    .background(Color.Black.copy(.7f), CircleShape).padding(3.dp),
+                tint = Color.White,
+            )
         }
         if (item in draft.edits) {
             Icon(OtmIcons.Edit, stringResource(R.string.photo_edit), Modifier.align(Alignment.BottomStart).padding(3.dp).size(18.dp).background(Color.Black.copy(.62f), CircleShape).padding(3.dp), tint = Color.White)
@@ -134,22 +142,22 @@ private class EditedThumbnail(private val edits: PhotoEdits) : Transformation() 
 }
 
 @Composable
-internal fun AlbumPanel(draft: MediaDraft<Uri>, add: () -> Unit, landscape: Boolean, modifier: Modifier = Modifier) {
+internal fun AlbumPanel(draft: MediaDraft<Uri>, videos: Set<Uri>, add: () -> Unit, landscape: Boolean, modifier: Modifier = Modifier) {
     if (landscape) {
         Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            AlbumGrid(draft, 4, Modifier.weight(1f))
+            AlbumGrid(draft, videos, 4, Modifier.weight(1f))
             AlbumControls(draft, add, Modifier.width(288.dp).verticalScroll(rememberScrollState()))
         }
     } else {
         Column(modifier.fillMaxWidth()) {
-            AlbumGrid(draft, if (draft.items.size > 4) 3 else 2, Modifier.weight(1f))
+            AlbumGrid(draft, videos, if (draft.items.size > 4) 3 else 2, Modifier.weight(1f))
             AlbumControls(draft, add, Modifier.fillMaxWidth())
         }
     }
 }
 
 @Composable
-private fun AlbumGrid(draft: MediaDraft<Uri>, columns: Int, modifier: Modifier = Modifier) {
+private fun AlbumGrid(draft: MediaDraft<Uri>, videos: Set<Uri>, columns: Int, modifier: Modifier = Modifier) {
     val grid = rememberLazyGridState()
     LaunchedEffect(draft.index) {
         if (draft.index >= 0 && grid.layoutInfo.visibleItemsInfo.none { it.index == draft.index }) grid.scrollToItem(draft.index)
@@ -160,7 +168,7 @@ private fun AlbumGrid(draft: MediaDraft<Uri>, columns: Int, modifier: Modifier =
         verticalArrangement = Arrangement.spacedBy(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         gridItems(draft.items, key = { _, uri -> uri }) { index, uri ->
-            MediaTile(draft, uri, index, true, Modifier.animateItem().aspectRatio(1f))
+            MediaTile(draft, uri, index, true, uri in videos, Modifier.animateItem().aspectRatio(1f))
         }
     }
 }

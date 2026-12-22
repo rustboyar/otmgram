@@ -320,6 +320,7 @@ class ChatPartsTest {
         assertEquals(listOf("a", "b"), queue.media)
         assertEquals("", queue.draft!!.caption)
         assertEquals(false, restoredText)
+        assertEquals(MediaFailure(null, false), queue.draft!!.failure)
         assertEquals(1, queue.draft!!.current.turns)
     }
 
@@ -338,9 +339,14 @@ class ChatPartsTest {
         draft.session!!.change(draft.current.rotate())
         draft.finish(true, draft.items)
         queue.sendMedia(AttachmentCaption(TdApi.FormattedText("the view", emptyArray())), SendQuality.HD)
-        assertTrue(queue.media.isEmpty())
+        assertEquals(draft, queue.draft)
+        assertEquals(listOf("a", "b"), queue.media)
+        assertEquals(1, draft.preparingItem)
         runCurrent()
         assertEquals(0, sent)
+        assertEquals("b", draft.active)
+        assertEquals(MediaFailure(2, false), draft.failure)
+        assertNull(draft.preparingItem)
         assertEquals(listOf("a", "b"), queue.media)
         assertTrue(queue.draft!!.hasEdits)
         assertEquals("the view", queue.draft!!.caption)

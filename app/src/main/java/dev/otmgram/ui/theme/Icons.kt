@@ -13,6 +13,9 @@ import androidx.compose.ui.unit.dp
  * Icon() tints them.
  */
 object OtmIcons {
+    val Reset = stroke("Reset", "M3 4v6h6M3.5 10a8.5 8.5 0 1 1 1.1 7")
+    val TextSize = stroke("TextSize", "M2 7V5h12v2M8 5v14M14 12v-2h8v2M18 10v9")
+    val Folder = stroke("Folder", "M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2ZM2 9h20")
     val Crop = stroke("Crop", "M6 3v13q0 2 2 2h13M3 6h13q2 0 2 2v13")
     val Text = stroke("Text", "M4 8V4h16v4M12 4v16M8 20h8")
     val Film = stroke("Film", circle(8f, 9f, 6f), circle(16f, 9f, 6f), circle(12f, 15f, 6f))

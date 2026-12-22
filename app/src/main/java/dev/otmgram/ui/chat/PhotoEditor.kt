@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -76,11 +78,10 @@ internal val PhotoTool.label get() = when (this) {
 }
 
 @Composable
-internal fun EditorHeader(session: EditSession, onCancel: () -> Unit, onDone: () -> Unit) {
+internal fun EditorHeader(onCancel: () -> Unit, onDone: () -> Unit) {
     PreviewTopBar(onCancel, "cancelTool", stringResource(R.string.cancel)) {
         Spacer(Modifier.weight(1f))
-        val action = if (session.tool == PhotoTool.Crop) R.string.media_crop else R.string.media_apply
-        TextAction(stringResource(action), onDone, Modifier.testTag("applyTool"))
+        TextAction(stringResource(R.string.media_apply), onDone, Modifier.testTag("applyTool"))
     }
 }
 
@@ -89,6 +90,7 @@ internal fun PhotoPanel(
     item: Uri,
     draft: MediaDraft<Uri>,
     editable: Boolean,
+    videos: Set<Uri>,
     films: FilmPreviews,
     lastFilm: FilmLook.Stock?,
     photoCount: Int,
@@ -119,7 +121,8 @@ internal fun PhotoPanel(
     }
     val frame = bitmap
     val captioning = keyboardVisible && session == null
-    val strip = draft.items.size > 1 && (!tight || landscape)
+    val selecting = draft.peek != null && draft.items.isNotEmpty()
+    val strip = !selecting && draft.items.size > 1 && (!tight || landscape)
     val controls: @Composable (Modifier) -> Unit = { area ->
         Crossfade(targetState = session, modifier = area, animationSpec = tween(130), label = "Photo tools") { editing ->
             if (editing != null) {
@@ -132,12 +135,12 @@ internal fun PhotoPanel(
                 }
             } else {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.Center) {
-                    if (!captioning) {
+                    if (!captioning && !selecting && (strip || editable)) {
                         Column(
                             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            if (strip) PhotoRow(draft, add)
+                            if (strip) PhotoRow(draft, videos, add)
                             if (editable) PhotoToolRow(draft, frame != null)
                         }
                     }
@@ -149,7 +152,8 @@ internal fun PhotoPanel(
     val image: @Composable (Modifier) -> Unit = { area ->
         Box(area.clipToBounds().background(Otm.Paper), contentAlignment = Alignment.Center) {
             when {
-                failed || item in draft.unavailable -> MediaNote(stringResource(R.string.media_bad_item))
+                failed || item in draft.unavailable -> MediaNote(stringResource(if (draft.peek != null) R.string.media_cant_preview else R.string.media_bad_item))
+                item in videos -> LocalVideoPreview(item, paused = keyboardVisible || draft.preparingItem != null || draft.failure != null)
                 !editable -> AsyncImage(
                     item, stringResource(R.string.media_selected), Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
                     onError = { failed = true },
@@ -167,7 +171,7 @@ internal fun PhotoPanel(
                     }
                 }
             }
-            if (!keyboardVisible && session == null && draft.removed != null) {
+            if (draft.peek == null && !keyboardVisible && session == null && draft.removed != null) {
                 RemovalNotice(draft, Modifier.align(Alignment.TopCenter).padding(10.dp).background(Otm.Night.copy(alpha = .95f), CircleShape))
             }
         }
@@ -185,6 +189,7 @@ internal fun PhotoPanel(
                 // changes the space available to the photo. The extra row is for album thumbnails.
                 val extra = with(LocalDensity.current) { (OtmType.Secondary.lineHeight.toDp() - 18.dp).coerceAtLeast(0.dp) }
                 val panelHeight = when {
+                    selecting -> 72.dp
                     strip -> 194.dp + extra * 2
                     editable -> 156.dp + extra
                     else -> 64.dp
@@ -218,12 +223,24 @@ private fun EditorCanvas(bitmap: Bitmap, edits: PhotoEdits, session: EditSession
     val aspect = edits.aspect(bitmap.width, bitmap.height)
     val ratio = aspect * viewport.width / viewport.height
     val description = stringResource(R.string.media_selected)
+    val grip = with(LocalDensity.current) { 30.dp.toPx() }
+
+    // Reserve only the two bands containing the crop handles. Back still works elsewhere.
+    fun Modifier.protectHandles(y: Float) = systemGestureExclusion { coordinates ->
+        val w = coordinates.size.width.toFloat()
+        val h = coordinates.size.height.toFloat()
+        Rect(
+            (edits.crop.left * w - grip).coerceAtLeast(0f), (y * h - grip).coerceAtLeast(0f),
+            (edits.crop.right * w + grip).coerceAtMost(w), (y * h + grip).coerceAtMost(h),
+        )
+    }
     Canvas(
         Modifier.aspectRatio(ratio)
+            .then(if (cropMode) Modifier.protectHandles(edits.crop.top).protectHandles(edits.crop.bottom) else Modifier)
             .testTag("filmPhoto").semantics { contentDescription = description }
             .pointerInput(session, aspect, viewport) {
                 if (session == null || session.tool == PhotoTool.Film) return@pointerInput
-                val radius = 30.dp.toPx()
+                val radius = grip
                 fun point(offset: Offset) = viewport.at((offset.x / size.width).coerceIn(0f, 1f), (offset.y / size.height).coerceIn(0f, 1f))
                 awaitEachGesture {
                     val down = awaitFirstDown()
@@ -235,7 +252,7 @@ private fun EditorCanvas(bitmap: Bitmap, edits: PhotoEdits, session: EditSession
                     val corner = abs(first.x - (if (left) crop.left else crop.right)) * size.width < radius &&
                         abs(first.y - (if (top) crop.top else crop.bottom)) * size.height < radius
                     val points = mutableListOf<PhotoPoint>()
-                    var checkpoint = true
+                    var changed = false
                     fun update(p: PhotoPoint, tap: Boolean = false) {
                         val next = when (session.tool) {
                             PhotoTool.Crop -> {
@@ -255,21 +272,28 @@ private fun EditorCanvas(bitmap: Bitmap, edits: PhotoEdits, session: EditSession
                             PhotoTool.Film -> initial
                         }
                         if (next != session.value) {
-                            session.change(next, checkpoint)
-                            checkpoint = false
+                            session.changeContinuously(next)
+                            changed = true
                         }
                     }
                     down.consume()
-                    if (session.tool == PhotoTool.Draw) update(first)
-                    do {
-                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) {
-                            if (checkpoint && (session.tool != PhotoTool.Crop || !corner)) update(first, true)
-                            break
-                        }
-                        if (change.position != change.previousPosition) update(point(change.position))
-                        change.consume()
-                    } while (true)
+                    session.finishChange()
+                    try {
+                        if (session.tool == PhotoTool.Draw) update(first)
+                        do {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.isConsumed) break
+                            if (!change.pressed) {
+                                if (!changed && (session.tool != PhotoTool.Crop || !corner)) update(first, true)
+                                session.finishChange()
+                                break
+                            }
+                            if (change.position != change.previousPosition) update(point(change.position))
+                            change.consume()
+                        } while (true)
+                    } finally {
+                        session.cancelChange()
+                    }
                 }
             },
     ) {

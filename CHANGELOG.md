@@ -5,6 +5,15 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+### Changed
+- Tap a gallery tile to preview it without selecting it. You can play a video, select the item, or send a single photo directly from the preview.
+- Apply keeps an edit. Style opens text formatting. Filters, Reset and text Size each have distinct icons, and the gallery menu groups folders under Albums.
+
+### Fixed
+- A failed send keeps the unsent items, edits and caption in the preview. If an item can’t be prepared, you can replace it in place.
+- Back asks before discarding changes in a tool. Crop handles take priority over Android’s edge gesture, and an interrupted gesture leaves the previous edit intact.
+- Undo rolls back a whole text entry or size adjustment in one step.
+
 ## 0.9.5 - 2026-12-22
 
 ### Changed

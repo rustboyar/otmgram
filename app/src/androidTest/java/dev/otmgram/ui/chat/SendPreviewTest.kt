@@ -70,8 +70,7 @@ class SendPreviewTest {
             val frame = compose.onNodeWithTag("filmPhoto").fetchSemanticsNode().boundsInWindow
             fun open(tool: String) {
                 tap("tool-$tool")
-                val action = if (tool == "Crop") R.string.media_crop else R.string.media_apply
-                compose.onNodeWithTag("applyTool").assertTextContains(ctx.getString(action))
+                compose.onNodeWithTag("applyTool").assertTextContains(ctx.getString(R.string.media_apply))
                 assertEquals(frame, compose.onNodeWithTag("filmPhoto").fetchSemanticsNode().boundsInWindow)
             }
             open("Crop")

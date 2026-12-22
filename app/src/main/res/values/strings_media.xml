@@ -29,6 +29,5 @@
     <string name="photo_draw">Draw</string>
     <string name="photo_add_text">Text</string>
     <string name="photo_undo">Reset</string>
-    <string name="photo_apply">Done</string>
     <string name="photo_edit">Edit photo</string>
 </resources>

@@ -46,7 +46,6 @@ import dev.otmgram.core.media.LabelStyle
 import dev.otmgram.core.media.PhotoCrop
 import dev.otmgram.core.media.PhotoLabel
 import dev.otmgram.data.FilmPreview
-import dev.otmgram.ui.theme.IconBtn
 import dev.otmgram.ui.theme.Otm
 import dev.otmgram.ui.theme.OtmField
 import dev.otmgram.ui.theme.OtmIcons
@@ -55,6 +54,7 @@ import dev.otmgram.ui.theme.OtmType
 import dev.otmgram.ui.theme.PillHeight
 import dev.otmgram.ui.theme.PillShape
 import dev.otmgram.ui.theme.ProseKeyboard
+import dev.otmgram.ui.theme.TextAction
 
 @Composable
 internal fun ToolControls(session: EditSession, bitmap: Bitmap, preview: FilmPreview, lastFilm: FilmLook.Stock?, photoCount: Int, resetCompare: () -> Unit) {
@@ -115,7 +115,7 @@ private fun CropControls(session: EditSession, aspect: Float) {
                 session.change(edits.rotate())
             }, Modifier.testTag("rotatePhoto"))
             History(session)
-            MediaTool(OtmIcons.Crop, stringResource(R.string.photo_undo), {
+            MediaTool(OtmIcons.Reset, stringResource(R.string.photo_undo), {
                 session.ratio = null
                 session.change(edits.resetCrop())
             })
@@ -169,7 +169,8 @@ private fun TextControls(session: EditSession) {
     val value = session.value
     val current = value.label
     val label = current ?: PhotoLabel("", value.crop.at(.5f, .5f))
-    fun update(next: PhotoLabel) = session.change(value.copy(label = next.takeIf { it.text.isNotBlank() }))
+    fun update(next: PhotoLabel) = session.change(session.value.copy(label = next))
+    fun preview(next: PhotoLabel) = session.changeContinuously(session.value.copy(label = next.takeIf { it.text.isNotBlank() }))
     var sizing by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     if (session.typing) {
@@ -177,6 +178,7 @@ private fun TextControls(session: EditSession) {
         val manager = LocalFocusManager.current
         fun finish() {
             manager.clearFocus()
+            session.finishChange()
             session.typing = false
         }
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -185,17 +187,14 @@ private fun TextControls(session: EditSession) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 OtmField(
-                    label.text, { update(label.copy(text = it)) },
+                    label.text, { preview(label.copy(text = it)) },
                     Modifier.weight(1f).focusRequester(focus).testTag("photoText"),
                     placeholder = stringResource(R.string.media_text_input),
                     shape = PillShape, height = PillHeight, textStyle = OtmType.Body,
                     keyboardOptions = ProseKeyboard.copy(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { finish() }),
                 )
-                IconBtn(
-                    OtmIcons.Check, stringResource(R.string.photo_apply), ::finish, size = 48.dp,
-                    tint = Otm.OnSlate, background = Otm.Slate, tag = "placeText",
-                )
+                TextAction(stringResource(R.string.media_style), ::finish, Modifier.testTag("placeText"), enabled = current != null)
             }
             MediaNote(stringResource(R.string.media_text_hint))
         }
@@ -206,7 +205,11 @@ private fun TextControls(session: EditSession) {
     if (current != null) {
         if (sizing) {
             val description = stringResource(R.string.media_text_size)
-            Slider(label.size, { update(label.copy(size = it)) }, Modifier.fillMaxWidth().padding(horizontal = 20.dp).semantics { contentDescription = description }, valueRange = .035f..0.24f)
+            Slider(
+                label.size, { preview(label.copy(size = it)) },
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp).semantics { contentDescription = description },
+                valueRange = .035f..0.24f, onValueChangeFinished = session::finishChange,
+            )
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 LabelStyle.entries.forEach { style ->
@@ -224,7 +227,7 @@ private fun TextControls(session: EditSession) {
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
         MediaTool(OtmIcons.Text, stringResource(R.string.media_text_edit), { editing = true; session.typing = true })
-        MediaTool(OtmIcons.Crop, stringResource(R.string.media_text_size), { sizing = !sizing }, enabled = current != null, active = sizing)
+        MediaTool(OtmIcons.TextSize, stringResource(R.string.media_text_size), { sizing = !sizing }, enabled = current != null, active = sizing)
         History(session)
         MediaTool(OtmIcons.Trash, stringResource(R.string.media_remove), { session.change(value.copy(label = null)) }, enabled = current != null)
     }

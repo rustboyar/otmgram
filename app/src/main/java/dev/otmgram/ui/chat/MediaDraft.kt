@@ -12,7 +12,10 @@ internal const val MAX_PICKED_MEDIA = 10
 internal enum class MediaPage { Gallery, Preview, Album }
 internal enum class PhotoTool { Crop, Draw, Text, Film }
 
-/** Tool changes stay separate until Done. Each gesture contributes one entry, never a bitmap. */
+/** A failure during preparation identifies the affected item. A send failure applies to the batch. */
+internal data class MediaFailure(val item: Int?, val asFiles: Boolean)
+
+/** Tool changes stay separate until Apply. The history holds edits, never bitmaps. */
 internal class EditSession(val tool: PhotoTool, val original: PhotoEdits) {
     var value by mutableStateOf(original)
         private set
@@ -22,19 +25,41 @@ internal class EditSession(val tool: PhotoTool, val original: PhotoEdits) {
     var erasing by mutableStateOf(false)
     var color by mutableStateOf(-1)
     var typing by mutableStateOf(tool == PhotoTool.Text && original.label == null)
+    private var continuousStart: PhotoEdits? = null
     private var undo by mutableStateOf(emptyList<PhotoEdits>())
     private var redo by mutableStateOf(emptyList<PhotoEdits>())
-    val canUndo get() = undo.isNotEmpty()
-    val canRedo get() = redo.isNotEmpty()
+    val canUndo get() = undo.isNotEmpty() || continuousStart?.let { it != value } == true
+    val canRedo get() = redo.isNotEmpty() && continuousStart == null
 
-    fun change(next: PhotoEdits, checkpoint: Boolean = true) {
-        if (next == value) return
-        if (checkpoint) undo = (undo + value).takeLast(80)
+    /** A stroke, text entry or slider drag updates the preview live and contributes one undo step. */
+    fun changeContinuously(next: PhotoEdits) {
+        if (value == next) return
+        if (continuousStart == null) continuousStart = value
         value = next
+    }
+
+    fun finishChange() {
+        val start = continuousStart ?: return
+        continuousStart = null
+        if (start == value) return
+        undo = (undo + start).takeLast(80)
         redo = emptyList()
     }
 
+    /** Android can take a gesture for Back after sending its first moves to the canvas. */
+    fun cancelChange() {
+        value = continuousStart ?: return
+        continuousStart = null
+    }
+
+    fun change(next: PhotoEdits) {
+        finishChange()
+        changeContinuously(next)
+        finishChange()
+    }
+
     fun undo() {
+        finishChange()
         if (!canUndo) return
         redo = redo + value
         value = undo.last()
@@ -43,6 +68,7 @@ internal class EditSession(val tool: PhotoTool, val original: PhotoEdits) {
     }
 
     fun redo() {
+        finishChange()
         if (!canRedo) return
         undo = undo + value
         value = redo.last()
@@ -61,6 +87,13 @@ internal class MediaDraft<T : Any>(
         private set
     var active by mutableStateOf(items.firstOrNull())
         private set
+
+    /** Looking at an unselected tile leaves both the order and the active selection intact. */
+    var peek by mutableStateOf<T?>(null)
+        private set
+    val previewItem get() = peek ?: active
+    var preparingItem by mutableStateOf<Int?>(null)
+    var failure by mutableStateOf<MediaFailure?>(null)
     var page by mutableStateOf(if (start.isEmpty()) MediaPage.Gallery else MediaPage.Preview)
     var caption by mutableStateOf<String?>(null)
     var quality by mutableStateOf<SendQuality?>(null)
@@ -77,7 +110,7 @@ internal class MediaDraft<T : Any>(
     var returnToAlbum by mutableStateOf(false)
     var limitReached by mutableStateOf(false)
     val index get() = items.indexOf(active)
-    val current get() = edits[active] ?: PhotoEdits.None
+    val current get() = edits[previewItem] ?: PhotoEdits.None
     val hasEdits get() = items.any { it in edits }
 
     private fun update(list: List<T>, selected: T? = active) {
@@ -89,14 +122,17 @@ internal class MediaDraft<T : Any>(
     }
 
     /** Reopen a failed send without offering to resend accepted items or their caption. */
-    fun retryUnsent(accepted: Set<Int>, originalCaption: String) {
+    fun retryUnsent(accepted: Set<Int>, originalCaption: String, failedItem: T?, asFiles: Boolean) {
         caption = if (0 in accepted) "" else caption ?: originalCaption
         if (accepted.isNotEmpty()) removed = null
-        update(items.filterIndexed { index, _ -> index !in accepted })
+        update(items.filterIndexed { index, _ -> index !in accepted }, failedItem ?: active)
+        if (page == MediaPage.Gallery) returnToGallery = true
+        page = MediaPage.Preview
+        failure = MediaFailure(if (failedItem == null) null else index + 1, asFiles)
     }
 
     fun markUnavailable(item: T, failed: Boolean) {
-        if (item in items) unavailable = if (failed) unavailable + item else unavailable - item
+        if (item in items || item == peek) unavailable = if (failed) unavailable + item else unavailable - item
     }
 
     fun add(incoming: List<T>) {
@@ -121,21 +157,33 @@ internal class MediaDraft<T : Any>(
         if (item in items) remove(item, reversible = false) else add(listOf(item))
     }
 
-    /** Tapping a tile opens that photo, while its selection circle stays in the gallery. */
+    /** Only the selection circle, an explicit action or a replacement commits a new item. */
     fun review(item: T? = null) {
         if (replace != null) {
             if (item == null || (item in items && item != replace)) return
             replaceWith(item)
         } else {
-            if (item != null && item !in items) add(listOf(item))
             val selected = item ?: items.firstOrNull() ?: return
-            if (selected !in items) return
-            show(selected)
+            peek = selected.takeUnless { it in items }
+            if (peek == null) show(selected)
             returnToGallery = true
             returnToAlbum = false
         }
-        limitReached = false
+        limitReached = peek != null && items.size >= MAX_PICKED_MEDIA
         page = MediaPage.Preview
+    }
+
+    fun selectPreview() {
+        val item = peek ?: return
+        add(listOf(item))
+        if (item in items) peek = null
+    }
+
+    fun returnToGrid() {
+        peek?.let { unavailable = unavailable - it }
+        peek = null
+        limitReached = false
+        page = MediaPage.Gallery
     }
 
     fun show(item: T) {
@@ -167,12 +215,22 @@ internal class MediaDraft<T : Any>(
         session = EditSession(tool, current)
     }
 
+    fun hasToolChanges(photos: List<T>): Boolean {
+        val editing = session ?: return false
+        return editing.value != editing.original || (editing.applyAll && photos.any { edits[it]?.film != editing.value.film })
+    }
+
     fun finish(apply: Boolean, photos: List<T>) {
         val editing = session ?: return
         session = null
-        val selected = active ?: return
         if (!apply) return
         val result = editing.value
+        if (peek != null) {
+            if (result == editing.original) return
+            selectPreview()
+            if (peek != null) return
+        }
+        val selected = active ?: return
         edits = edits.toMutableMap().apply {
             val affected = if (editing.tool == PhotoTool.Film && editing.applyAll) photos else listOf(selected)
             for (item in affected) {

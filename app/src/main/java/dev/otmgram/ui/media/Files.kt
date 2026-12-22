@@ -46,11 +46,15 @@ import java.io.File
 
 /** Player for a local file, playing once prepared. */
 @OptIn(UnstableApi::class)
-fun buildPlayer(context: Context, path: String, softwareDecoders: Boolean): ExoPlayer {
+fun buildPlayer(context: Context, path: String, softwareDecoders: Boolean): ExoPlayer =
+    buildPlayer(context, Uri.fromFile(File(path)), softwareDecoders)
+
+@OptIn(UnstableApi::class)
+internal fun buildPlayer(context: Context, uri: Uri, softwareDecoders: Boolean): ExoPlayer {
     val renderers = DefaultRenderersFactory(context)
     if (softwareDecoders) renderers.setMediaCodecSelector(SoftwareFirstCodecSelector)
     return ExoPlayer.Builder(context, renderers).build().apply {
-        setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))))
+        setMediaItem(MediaItem.fromUri(uri))
         prepare()
         playWhenReady = true
     }

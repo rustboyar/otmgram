@@ -72,7 +72,7 @@ class OutgoingQueue<T : Any>(
 
     fun pickMedia(items: List<T>) {
         if (items.isEmpty()) return
-        val current = draft ?: MediaDraft<T>(onItemsChanged = ::estimateSelection).also { draft = it }
+        val current = draft?.takeIf { it.preparingItem == null } ?: MediaDraft<T>(onItemsChanged = ::estimateSelection).also { draft = it }
         current.add(items)
         current.page = MediaPage.Preview
     }
@@ -95,18 +95,22 @@ class OutgoingQueue<T : Any>(
     fun sendMedia(caption: AttachmentCaption, quality: SendQuality, asFiles: Boolean = false) {
         val selection = draft ?: return
         val items = selection.items
-        if (items.isEmpty()) return
+        if (items.isEmpty() || preparing) return
         val edits = selection.edits
-        cancelMedia()
+        if (selection.caption == null) selection.caption = caption.text.text
+        selection.quality = quality
+        selection.failure = null
+        selection.preparingItem = 1
         preparingItem = 1
         itemCount = items.size
         preparing = true
         sendScope.launch {
             try {
-                sendItems(items, caption, selection) { item, text ->
+                sendItems(items, caption, selection, asFiles) { item, text ->
                     if (asFiles) prepareFile(item, text) else checkNotNull(prepareMedia(item, text, quality, edits[item] ?: PhotoEdits.None))
                 }
             } finally {
+                selection.preparingItem = null
                 preparing = false
             }
         }
@@ -123,21 +127,27 @@ class OutgoingQueue<T : Any>(
         items: List<T>,
         caption: AttachmentCaption,
         selection: MediaDraft<T>? = null,
+        asFiles: Boolean = false,
         prepare: suspend (T, TdApi.FormattedText) -> TdApi.InputMessageContent,
     ) {
         val accepted = mutableSetOf<Int>()
         guarded(onFailure = {
             caption.restore(includeCaption = 0 !in accepted)
-            if (selection != null && draft == null && files.isEmpty()) {
+            if (selection != null && (draft == null || draft === selection) && files.isEmpty()) {
                 draft = selection
-                selection.retryUnsent(accepted, caption.text.text)
+                val failedItem = selection.preparingItem?.let { items.getOrNull(it - 1) }
+                selection.retryUnsent(accepted, caption.text.text, failedItem, asFiles)
             }
         }) {
             val contents = items.mapIndexed { index, item ->
                 preparingItem = index + 1
+                selection?.preparingItem = index + 1
                 prepare(item, if (index == 0) caption.text else TdApi.FormattedText("", emptyArray()))
             }
+            // Keep the draft until Telegram accepts the send. Zero means preparation is complete.
+            selection?.preparingItem = 0
             if (contents.isEmpty()) caption.restore() else send(contents, caption.replyTo) { accepted += it }
+            if (selection != null && draft === selection) cancelMedia()
         }
     }
 

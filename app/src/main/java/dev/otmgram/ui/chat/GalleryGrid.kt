@@ -103,8 +103,14 @@ internal fun GalleryFolderMenu(
         }
         if (manage != null) DropdownMenuItem({ Text(stringResource(R.string.gallery_access_more)) }, { close(); manage() })
         if (folders == null) CircularProgressIndicator(Modifier.padding(16.dp).size(20.dp))
+        if (!folders.isNullOrEmpty()) {
+            Text(stringResource(R.string.gallery_albums), Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = OtmType.Secondary, color = Otm.InkSoft)
+        }
         for (album in folders.orEmpty()) {
-            DropdownMenuItem({ Text(album.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }, { pick(album) })
+            DropdownMenuItem(
+                { Text(album.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }, { pick(album) },
+                leadingIcon = { Icon(OtmIcons.Folder, null, tint = Otm.Slate) },
+            )
         }
     }
 }

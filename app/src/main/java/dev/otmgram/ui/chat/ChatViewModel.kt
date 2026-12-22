@@ -143,7 +143,7 @@ class ChatViewModel @Inject constructor(
 
     fun sendMedia(caption: String, quality: SendQuality, asFiles: Boolean) {
         val draft = outgoing.draft ?: return
-        if (draft.items.isEmpty()) return
+        if (draft.items.isEmpty() || outgoing.preparing) return
         mentions.dismiss()
         val film = draft.items.mapNotNull { draft.edits[it]?.film }.lastOrNull()
         outgoing.sendMedia(composer.takeCaption(caption), quality, asFiles)
@@ -305,8 +305,13 @@ class ChatViewModel @Inject constructor(
         prepareMedia = outgoingMedia::fromGallery,
         prepareFile = outgoingMedia::document,
         send = session::sendMedia,
-        onError = ::showError,
+        onError = ::attachmentError,
     )
+
+    private fun attachmentError(error: Exception) {
+        AppLog.w(TAG, "Attachment failed", error)
+        if (outgoing.draft?.failure == null) notice = strings.get(R.string.media_attachment_failed)
+    }
 
     init {
         action {

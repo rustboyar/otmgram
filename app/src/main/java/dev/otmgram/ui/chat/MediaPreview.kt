@@ -62,6 +62,7 @@ import dev.otmgram.ui.theme.OtmIcons
 import dev.otmgram.ui.theme.OtmType
 import dev.otmgram.ui.theme.OtmgramTheme
 import dev.otmgram.ui.theme.PillField
+import dev.otmgram.ui.theme.PrimaryButton
 import dev.otmgram.ui.theme.ProseKeyboard
 import dev.otmgram.ui.theme.TextAction
 import kotlinx.coroutines.Dispatchers
@@ -87,11 +88,13 @@ internal fun MediaPreviewScreen(
 ) {
     val context = LocalContext.current
     val items = draft.items
+    val peek = draft.peek
+    val visible = if (peek == null) items else listOf(peek)
     var types by remember(draft) { mutableStateOf(emptyMap<Uri, String>()) }
-    LaunchedEffect(items.toSet()) {
+    LaunchedEffect(visible.toSet()) {
         // A cloud provider may block even when querying the type. Keep resolved entries across taps.
-        types = types.filterKeys { it in items }
-        for (item in items) {
+        types = types.filterKeys { it in items || it == peek }
+        for (item in visible) {
             if (item in types) continue
             val type = withContext(Dispatchers.IO) {
                 runCatching { context.contentResolver.getType(item) }.getOrNull().orEmpty()
@@ -100,9 +103,10 @@ internal fun MediaPreviewScreen(
             if (!type.startsWith("image/") && !type.startsWith("video/")) draft.markUnavailable(item, true)
         }
     }
-    val photos = remember(types, items) { items.filter { types[it].orEmpty().startsWith("image/") && types[it] != "image/gif" } }
-    val animated = items.size > 1 && items.any { types[it] == "image/gif" }
-    val ready = draft.unavailable.isEmpty() && items.all { it in types }
+    val photos = remember(types, visible) { visible.filter { types[it].orEmpty().startsWith("image/") && types[it] != "image/gif" } }
+    val videos = remember(types) { types.filterValues { it.startsWith("video/") }.keys }
+    val animated = visible.size > 1 && visible.any { types[it] == "image/gif" }
+    val ready = visible.all { it in types && it !in draft.unavailable }
     val quality = draft.quality ?: defaultQuality
     val caption = draft.caption ?: initialCaption
     var showQuality by remember { mutableStateOf(false) }
@@ -110,8 +114,11 @@ internal fun MediaPreviewScreen(
     var confirmFiles by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
     val send: (Boolean) -> Unit = { asFiles ->
-        keyboard?.hide()
-        onSend(caption, quality, asFiles)
+        if (draft.preparingItem == null && (draft.peek == null || draft.items.isEmpty())) {
+            keyboard?.hide()
+            draft.selectPreview()
+            onSend(caption, quality, asFiles)
+        }
     }
     fun add() {
         if (draft.returnToGallery) {
@@ -133,25 +140,36 @@ internal fun MediaPreviewScreen(
     }
     fun back() {
         when {
-            draft.session != null -> draft.finish(false, photos)
+            draft.session != null -> if (draft.hasToolChanges(photos)) discard = true else draft.finish(false, photos)
             draft.page == MediaPage.Album -> draft.page = MediaPage.Preview
             draft.returnToAlbum -> {
                 draft.returnToAlbum = false
                 draft.page = MediaPage.Album
             }
-            draft.returnToGallery -> draft.page = MediaPage.Gallery
+            draft.returnToGallery -> draft.returnToGrid()
             else -> close()
         }
     }
 
     val captionBar: @Composable () -> Unit = {
-        if (draft.unavailable.isNotEmpty() && (draft.page != MediaPage.Preview || draft.active !in draft.unavailable)) {
+        if (peek == null && draft.unavailable.isNotEmpty() && (draft.page != MediaPage.Preview || draft.active !in draft.unavailable)) {
             MediaNote(stringResource(R.string.media_bad_item))
         }
-        CaptionBar(
-            caption, { draft.caption = it }, draft.items.size, ready, { send(false) },
-            compact = draft.page == MediaPage.Preview && !WindowInsets.isImeVisible,
-        )
+        if (peek != null && items.isNotEmpty()) {
+            if (draft.limitReached) {
+                MediaNote(stringResource(R.string.media_limit))
+            } else {
+                PrimaryButton(
+                    stringResource(R.string.media_add_selection), draft::selectPreview,
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).testTag("selectPreview"), enabled = ready,
+                )
+            }
+        } else {
+            CaptionBar(
+                caption, { draft.selectPreview(); draft.caption = it }, visible.size, ready, { send(false) },
+                compact = draft.page == MediaPage.Preview && !WindowInsets.isImeVisible,
+            )
+        }
     }
 
     val galleryState = rememberSaveableStateHolder()
@@ -180,17 +198,17 @@ internal fun MediaPreviewScreen(
                 Column(Modifier.fillMaxSize().background(background).safeDrawingPadding().then(DialogTags)) {
                     if (!keyboardVisible || !tight) {
                         if (session != null) {
-                            EditorHeader(session, onCancel = { draft.finish(false, photos) }, onDone = { draft.finish(true, photos) })
+                            EditorHeader(onCancel = ::back, onDone = { draft.finish(true, photos) })
                         } else {
                             MediaHeader(draft, chatTitle, quality, ::back, { showQuality = true }, ::add, ::replace, { confirmFiles = true })
                         }
                     }
-                    if (!captioning && draft.limitReached) MediaNote(stringResource(R.string.media_limit))
+                    if (!captioning && peek == null && draft.limitReached) MediaNote(stringResource(R.string.media_limit))
                     if (animated && !captioning) MediaNote(stringResource(R.string.media_gif_separate))
-                    val item = draft.active
+                    val item = draft.previewItem
                     val panelCaption = !album && item != null && item in types
                     if (album && !captioning) {
-                        AlbumPanel(draft, ::add, landscape, Modifier.weight(1f))
+                        AlbumPanel(draft, videos, ::add, landscape, Modifier.weight(1f))
                     } else if (item != null && item !in types) {
                         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator()
@@ -198,7 +216,7 @@ internal fun MediaPreviewScreen(
                     } else if (item != null) {
                         key(item) {
                             PhotoPanel(
-                                item, draft, item in photos, films, lastFilm, photos.size, keyboardVisible, tight, landscape, ::add,
+                                item, draft, item in photos, videos, films, lastFilm, photos.size, keyboardVisible, tight, landscape, ::add,
                                 caption = if (panelCaption) captionBar else null,
                                 modifier = Modifier.weight(1f),
                             )
@@ -210,15 +228,51 @@ internal fun MediaPreviewScreen(
                     }
                     if (session == null) {
                         if (!panelCaption && !captioning && draft.removed != null) RemovalNotice(draft, Modifier.fillMaxWidth())
-                        if (!panelCaption && draft.items.isNotEmpty()) captionBar()
+                        if (!panelCaption && items.isNotEmpty() && peek == null) captionBar()
                     }
                 }
             }
         }
     }
     if (showQuality) QualitySheet(quality, sizes, draft.hasEdits, { draft.quality = it; showQuality = false }, { showQuality = false })
-    if (discard || confirmFiles) {
+    val progress = draft.preparingItem
+    val failure = draft.failure
+    if (progress != null) {
+        OtmDialog(
+            title = if (progress == 0) stringResource(R.string.sending) else stringResource(R.string.preparing_media) + " $progress/${items.size}",
+            onDismiss = onDismiss, dismissLabel = stringResource(R.string.media_background),
+            confirm = { CircularProgressIndicator(Modifier.size(24.dp)) },
+        )
+    } else if (failure != null) {
+        val failed = failure.item
+        val review = { draft.failure = null }
+        OtmDialog(
+            title = when {
+                failed == null -> stringResource(R.string.media_send_failed)
+                items.size == 1 -> stringResource(R.string.media_prepare_single)
+                else -> stringResource(R.string.media_prepare_failed, failed, items.size)
+            },
+            text = stringResource(if (failed == null) R.string.media_send_help else R.string.media_prepare_help),
+            onDismiss = review,
+            dismissLabel = stringResource(R.string.media_review),
+            confirm = {
+                if (failed != null) {
+                    TextAction(stringResource(R.string.media_replace), {
+                        review()
+                        draft.replace = draft.active
+                        replace()
+                    }, Modifier.testTag("replaceFailed"))
+                } else {
+                    TextAction(stringResource(R.string.retry), {
+                        review()
+                        send(failure.asFiles)
+                    }, Modifier.testTag("retrySend"), enabled = ready)
+                }
+            },
+        )
+    } else if (discard || confirmFiles) {
         val files = confirmFiles
+        val tool = draft.session != null
         val dismiss = {
             discard = false
             confirmFiles = false
@@ -226,12 +280,17 @@ internal fun MediaPreviewScreen(
         OtmDialog(
             title = stringResource(
                 when {
+                    tool -> R.string.media_discard_tool
                     !files -> R.string.media_discard
                     draft.hasEdits -> R.string.media_files_prompt
                     else -> R.string.media_files_action
                 },
             ),
-            text = if (files) stringResource(R.string.media_files_hint) else null,
+            text = when {
+                tool -> stringResource(R.string.media_discard_tool_detail)
+                files -> stringResource(R.string.media_files_hint)
+                else -> null
+            },
             onDismiss = dismiss,
             confirm = {
                 if (files) {
@@ -242,7 +301,10 @@ internal fun MediaPreviewScreen(
                 } else {
                     Row(
                         Modifier.heightIn(min = 48.dp).clip(CircleShape).background(Otm.ErrorSoft)
-                            .clickable(role = Role.Button, onClick = onDismiss).testTag("confirmMediaAction")
+                            .clickable(role = Role.Button) {
+                                dismiss()
+                                if (tool) draft.finish(false, photos) else onDismiss()
+                            }.testTag("confirmMediaAction")
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -297,13 +359,22 @@ private fun MediaHeader(
     PreviewTopBar(back, "cancelSend", stringResource(R.string.back)) {
         Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
             Text(title, style = OtmType.Name, color = Otm.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (n > 0) Text(
-                if (album) pluralStringResource(R.plurals.media_items, n, n) else stringResource(R.string.media_position, draft.index + 1, n),
+            if (n > 0 || draft.peek != null) Text(
+                when {
+                    draft.peek != null -> stringResource(R.string.media_preview)
+                    album -> pluralStringResource(R.plurals.media_items, n, n)
+                    else -> stringResource(R.string.media_position, draft.index + 1, n)
+                },
                 style = OtmType.Secondary, color = Otm.InkSoft, maxLines = 1,
             )
         }
-        if (album) {
-            TextAction(stringResource(R.string.photo_apply), back, Modifier.testTag("albumDone"))
+        if (draft.peek != null) {
+            if (n == 0) {
+                QualityButton(quality, qualityMenu)
+                TextAction(stringResource(R.string.media_select), draft::selectPreview, Modifier.testTag("selectPreview"), enabled = draft.peek !in draft.unavailable)
+            }
+        } else if (album) {
+            TextAction(stringResource(R.string.media_apply), back, Modifier.testTag("albumDone"))
         } else {
             if (n > 1) {
                 Row(
