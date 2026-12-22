@@ -5,6 +5,8 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+## 0.9.6 - 2026-12-22
+
 ### Added
 - Answer an incoming video call with voice only. This uses the microphone and leaves video off for the call.
 - Chat history shows incoming and outgoing calls, their duration or why they didn’t connect.
