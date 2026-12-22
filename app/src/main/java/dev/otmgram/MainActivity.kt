@@ -10,6 +10,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -48,9 +51,23 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var files: FileRepository
 
+    /** Cold and warm launches both wait for folder validation in the navigation host. */
+    internal var pendingChatId by mutableStateOf<Long?>(null)
+        private set
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == ACTION_CALL) calls.minimize(false)
+        val chatId = intent.getLongExtra(EXTRA_OPEN_CHAT, 0)
+        if (chatId != 0L) {
+            setIntent(intent)
+            pendingChatId = chatId
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putLong(EXTRA_OPEN_CHAT, pendingChatId ?: 0L)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,9 +76,11 @@ class MainActivity : ComponentActivity() {
         // The user can override the system theme after the first frame.
         val bars = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
-        // From a notification about one chat: that chat, over the chat list.
-        val openChatId = intent.getLongExtra(EXTRA_OPEN_CHAT, 0).takeIf { it != 0L }
         val share = incomingShare(intent)
+        if (share == null) {
+            val chatId = savedInstanceState?.getLong(EXTRA_OPEN_CHAT) ?: intent.getLongExtra(EXTRA_OPEN_CHAT, 0)
+            pendingChatId = chatId.takeIf { it != 0L }
+        }
         setContent {
             CompositionLocalProvider(
                 LocalFileRepository provides files,
@@ -79,7 +98,7 @@ class MainActivity : ComponentActivity() {
                 OtmgramTheme(dark) {
                     // Exposes test tags as view ids to UI Automator, for driving the app via adb.
                     Box(Modifier.semantics { testTagsAsResourceId = true }) {
-                        AppRoot(openChatId = if (share == null) openChatId else null, share = share)
+                        AppRoot(openChatId = pendingChatId, onChatHandled = { if (pendingChatId == it) pendingChatId = null }, share = share)
                         CallOverlay(calls)
                     }
                 }

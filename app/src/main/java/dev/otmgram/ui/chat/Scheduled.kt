@@ -134,39 +134,51 @@ private fun SheetChoice(label: String, detail: String?, tag: String, onClick: ()
     }
 }
 
-/** A day (today or within a year), then a time on it. */
+/** Material dates are UTC midnights. Callers interpret the selected calendar day locally. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CalendarDialog(
+    initial: LocalDate,
+    earliest: LocalDate,
+    latest: LocalDate,
+    confirmLabel: String,
+    onPick: (LocalDate) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    fun LocalDate.utcMillis() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = initial.utcMillis(),
+        yearRange = earliest.year..latest.year,
+        selectableDates = remember(earliest, latest) {
+            object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis in earliest.utcMillis()..latest.utcMillis()
+            }
+        },
+    )
+    val colors = androidx.compose.material3.DatePickerDefaults.colors(containerColor = Otm.Sheet)
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextAction(confirmLabel, {
+                state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
+            }, Modifier.testTag("pickDate"), enabled = state.selectedDateMillis != null)
+        },
+        dismissButton = { TextAction(stringResource(R.string.cancel), onDismiss) },
+        colors = colors,
+    ) {
+        DatePicker(state, colors = colors)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DateTimePicker(onPick: (sendAt: Int) -> Unit, onDismiss: () -> Unit) {
     val today = remember { LocalDate.now() }
 
-    // The picker's days are UTC midnights.
-    fun LocalDate.utcMillis() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-    val dateState = rememberDatePickerState(
-        initialSelectedDateMillis = today.utcMillis(),
-        selectableDates = remember {
-            object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis in today.utcMillis()..today.plusYears(1).utcMillis()
-
-                override fun isSelectableYear(year: Int) = year in today.year..today.year + 1
-            }
-        },
-    )
     var day by remember { mutableStateOf<LocalDate?>(null) }
     val picked = day
     if (picked == null) {
-        DatePickerDialog(
-            onDismissRequest = onDismiss,
-            confirmButton = {
-                TextAction(stringResource(R.string.next), {
-                    day = dateState.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
-                }, Modifier.testTag("pickDate"))
-            },
-            dismissButton = { TextAction(stringResource(R.string.cancel), onDismiss) },
-            colors = androidx.compose.material3.DatePickerDefaults.colors(containerColor = Otm.Sheet),
-        ) {
-            DatePicker(dateState, colors = androidx.compose.material3.DatePickerDefaults.colors(containerColor = Otm.Sheet))
-        }
+        CalendarDialog(today, today, today.plusYears(1), stringResource(R.string.next), { day = it }, onDismiss)
     } else {
         val soon = remember { LocalTime.now().plusHours(1) }
         val timeState = rememberTimePickerState(soon.hour, 0, is24Hour = LocalClockFormat.current == ClockFormat.Hour24)

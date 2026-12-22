@@ -17,6 +17,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 /** The parts of an open chat that hold their own state: search, selection, stickers, sending. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -35,7 +36,7 @@ class ChatPartsTest {
     fun `a sender and file filter works with no text and can be reselected`() = runTest {
         val filter = SearchFilter(SearchKind.Files, 15L to "Test")
         val searches = mutableListOf<SearchFilter>()
-        val search = ChatSearch(backgroundScope, { _, value -> searches += value; listOf(result(5)) }, {}, {})
+        val search = ChatSearch(backgroundScope, { _, value, _ -> searches += value; SearchPage(listOf(result(5))) }, {}, {})
         search.open()
         search.filterBy(filter)
         advanceTimeBy(ChatSearch.DELAY_MS + 1)
@@ -52,7 +53,7 @@ class ChatPartsTest {
     fun `search waits for typing to stop, then shows the newest match`() = runTest {
         val queries = mutableListOf<String>()
         val shown = mutableListOf<Long>()
-        val search = ChatSearch(backgroundScope, { query, _ -> queries += query; listOf(result(3), result(2), result(1)) }, { shown += it }, {})
+        val search = ChatSearch(backgroundScope, { query, _, _ -> queries += query; SearchPage(listOf(result(3), result(2), result(1))) }, { shown += it }, {})
         search.open()
         search.type("sa")
         advanceTimeBy(100)
@@ -66,7 +67,7 @@ class ChatPartsTest {
     @Test
     fun `stepping goes older and newer within the matches`() = runTest {
         val shown = mutableListOf<Long>()
-        val search = ChatSearch(backgroundScope, { _, _ -> listOf(result(3), result(2)) }, { shown += it }, {})
+        val search = ChatSearch(backgroundScope, { _, _, _ -> SearchPage(listOf(result(3), result(2))) }, { shown += it }, {})
         search.type("x")
         advanceTimeBy(ChatSearch.DELAY_MS + 1)
         runCurrent()
@@ -78,7 +79,7 @@ class ChatPartsTest {
 
     @Test
     fun `closing forgets query and results`() = runTest {
-        val search = ChatSearch(backgroundScope, { _, _ -> listOf(result(1)) }, {}, {})
+        val search = ChatSearch(backgroundScope, { _, _, _ -> SearchPage(listOf(result(1))) }, {}, {})
         search.type("x")
         advanceTimeBy(ChatSearch.DELAY_MS + 1)
         runCurrent()
@@ -90,12 +91,89 @@ class ChatPartsTest {
     @Test
     fun `a failed search is reported, not thrown, and shows no matches`() = runTest {
         val errors = mutableListOf<Exception>()
-        val search = ChatSearch(backgroundScope, { _, _ -> error("offline") }, {}, { errors += it })
+        val search = ChatSearch(backgroundScope, { _, _, _ -> error("offline") }, {}, { errors += it })
         search.type("x")
         advanceTimeBy(ChatSearch.DELAY_MS + 1)
         runCurrent()
         assertEquals(1, errors.size)
         assertEquals(emptyList<SearchResult>(), search.results)
+    }
+
+    @Test
+    fun `older matches use the returned cursor and deduplicate overlapping pages`() = runTest {
+        val requested = mutableListOf<Long>()
+        val shown = mutableListOf<Long>()
+        val search = ChatSearch(backgroundScope, { _, _, from ->
+            requested += from
+            when (from) {
+                0L -> SearchPage((200L downTo 101L).map(::result), 91)
+                91L -> SearchPage(listOf(result(101)), 73)
+                else -> SearchPage(listOf(result(100), result(99)))
+            }
+        }, { shown += it }, { throw it })
+        search.type("sunset")
+        advanceTimeBy(ChatSearch.DELAY_MS + 1)
+        assertTrue(search.hasMore)
+        repeat(100) { search.step(1) }
+        search.step(1)
+        runCurrent()
+        assertEquals(listOf(0L, 91L, 73L), requested)
+        assertEquals(102, search.results?.size)
+        assertEquals(100L, shown.last())
+        assertFalse(search.hasMore)
+        search.step(-1)
+        assertEquals(101L, shown.last())
+    }
+
+    @Test
+    fun `changing search cancels a pending next page and clears its cursor`() = runTest {
+        val search = ChatSearch(backgroundScope, { text, _, from ->
+            if (from != 0L) delay(1000)
+            if (text == "old") SearchPage(listOf(result(10)), 9) else SearchPage(listOf(result(3)))
+        }, {}, { throw it })
+        search.type("old")
+        advanceTimeBy(ChatSearch.DELAY_MS + 1)
+        search.step(1)
+        runCurrent()
+        assertTrue(search.loadingMore)
+        search.type("new")
+        advanceTimeBy(2000)
+        assertEquals(listOf(result(3)), search.results)
+        assertFalse(search.hasMore)
+        assertFalse(search.loadingMore)
+    }
+
+    @Test
+    fun `a calendar jump keeps filters text and the selected match`() = runTest {
+        val shown = mutableListOf<Long>()
+        val search = ChatSearch(backgroundScope, { _, _, _ -> SearchPage(listOf(result(5), result(4))) }, { shown += it }, { throw it })
+        val filter = SearchFilter(SearchKind.Files, 42L to "Maya")
+        search.type("trip")
+        search.filterBy(filter)
+        advanceTimeBy(ChatSearch.DELAY_MS + 1)
+        search.step(1)
+        val day = LocalDate.of(2026, 3, 29)
+        search.jumpToDay(day) { shown += 77L }
+        runCurrent()
+        assertEquals(day, search.day)
+        assertEquals("trip", search.query)
+        assertEquals(filter, search.filter)
+        assertEquals(1, search.index)
+        search.returnToMatch()
+        assertEquals(listOf(5L, 4L, 77L, 4L), shown)
+        assertNull(search.day)
+    }
+
+    @Test
+    fun `late first results cannot pull the user away from a calendar jump`() = runTest {
+        val shown = mutableListOf<Long>()
+        val search = ChatSearch(backgroundScope, { _, _, _ -> SearchPage(listOf(result(1))) }, { shown += it }, { throw it })
+        search.type("trip")
+        search.jumpToDay(LocalDate.of(2026, 10, 25)) { shown += 55L }
+        advanceTimeBy(ChatSearch.DELAY_MS + 1)
+        assertEquals(listOf(55L), shown)
+        search.returnToMatch()
+        assertEquals(listOf(55L, 1L), shown)
     }
 
     // Pinned messages

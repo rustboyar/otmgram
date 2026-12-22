@@ -52,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -88,6 +89,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.otmgram.R
 import dev.otmgram.core.media.AudioState
+import dev.otmgram.core.td.TdException
 import dev.otmgram.ui.IncomingShare
 import dev.otmgram.ui.ProfileRoute
 import dev.otmgram.ui.collectViewerActions
@@ -147,6 +149,7 @@ fun ChatScreen(
     val selecting = viewModel.selection.isActive
     val search = viewModel.search
     val searching = search.isOpen
+    var bookmarksOpen by rememberSaveable { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
     val title = header?.title.orEmpty()
 
@@ -356,6 +359,7 @@ fun ChatScreen(
                         actions = {
                             val user = header?.profile?.userId ?: 0L
                             if (user > 0) dev.otmgram.ui.CallButton(user, title)
+                            IconBtn(OtmIcons.Bookmark, stringResource(R.string.bookmarks), { bookmarksOpen = true }, tag = "bookmarks")
                             IconBtn(OtmIcons.Search, stringResource(R.string.search_chat), search::open, tag = "search")
                         },
                     )
@@ -516,7 +520,7 @@ fun ChatScreen(
                         SelectionActions(onForward = viewModel::forwardSelected, onDelete = viewModel::askDeleteSelected)
                     }
                 }
-                searching -> FindStepper(results, search.index, emptyQuery = search.query.isNullOrBlank() && search.filter == SearchFilter(), onStep = search::step)
+                searching -> FindStepper(search)
                 current != null -> RecordingBar(current, onCancel = { discardVoice = true }, onSend = viewModel::sendVoice, onReview = viewModel::reviewVoice)
                 viewModel.review != null -> RecordingPreview(
                     viewModel.review?.duration ?: 0,
@@ -681,8 +685,23 @@ fun ChatScreen(
             onDismiss = viewModel::closeScheduled,
         )
     }
+    if (bookmarksOpen) {
+        var failed by remember { mutableStateOf(false) }
+        val saved by produceState<List<SearchResult>?>(null) {
+            try {
+                value = viewModel.bookmarkedMessages()
+            } catch (_: TdException) {
+                failed = true
+            }
+        }
+        MessageListSheet(
+            saved, bookmarks = true, failed = failed,
+            onGoTo = { bookmarksOpen = false; viewModel.jumpTo(it) },
+            onDismiss = { bookmarksOpen = false },
+        )
+    }
     if (viewModel.pinned.listOpen) {
-        PinnedSheet(viewModel.pinned.messages, onGoTo = viewModel.pinned::goTo, onDismiss = viewModel.pinned::closeList)
+        MessageListSheet(viewModel.pinned.messages, onGoTo = viewModel.pinned::goTo, onDismiss = viewModel.pinned::closeList)
     }
     viewModel.deleting?.let { request ->
         DeleteDialog(request, onDelete = viewModel::delete, onDismiss = viewModel::cancelDelete)

@@ -212,6 +212,14 @@
     <string name="bookmark">Bookmark</string>
     <string name="unbookmark">Remove bookmark</string>
     <string name="bookmarks">Bookmarks</string>
+    <string name="bookmark_added">Bookmark added</string>
+    <string name="bookmark_removed">Bookmark removed</string>
+    <string name="bookmarks_empty">No bookmarks in this chat</string>
+    <string name="bookmarks_hint">Tap a message and choose Bookmark to save it here.</string>
+    <string name="bookmarks_failed">Couldn’t load bookmarks. Please try again.</string>
+    <string name="search_position_more">%1$d of %2$d+</string>
+    <string name="search_return">Back to match</string>
+    <string name="search_jump">Jump to date</string>
     <string name="filter_all">All messages</string>
     <string name="filter_files">Files</string>
     <string name="filter_links">Links</string>
@@ -225,5 +233,6 @@
     <string name="filter_failed">Unable to load members</string>
     <string name="widget_name">Conversation</string>
     <string name="widget_choose">Choose a conversation for this widget</string>
+    <string name="widget_save_failed">Couldn’t save the widget. Choose a chat to try again.</string>
     <string name="widget_empty">Open Otmgram</string>
 </resources>

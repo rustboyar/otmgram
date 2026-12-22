@@ -119,26 +119,32 @@ internal fun FindBar(query: String, onQueryChange: (String) -> Unit, onClose: ()
 
 /** "3 of 4" and arrows to step through matches, in the input bar's place. */
 @Composable
-internal fun FindStepper(results: List<SearchResult>?, index: Int, emptyQuery: Boolean, onStep: (Int) -> Unit) {
+internal fun FindStepper(search: ChatSearch) {
+    val results = search.results
+    val index = search.index
+    val emptyQuery = search.query.isNullOrBlank() && search.filter == SearchFilter()
     BottomBar {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).testTag("matches")) {
                 Text(
                     when {
                         emptyQuery -> stringResource(R.string.search_type)
-                        results == null -> stringResource(R.string.search_searching)
+                        results == null || search.loadingMore -> stringResource(R.string.search_searching)
+                        results.isEmpty() && search.filter.kind == SearchKind.Bookmarks && search.query.isNullOrBlank() && search.filter.sender == null -> stringResource(R.string.bookmarks_empty)
                         results.isEmpty() -> stringResource(R.string.search_none)
-                        // Counted from the oldest, as they read top to bottom.
-                        else -> stringResource(R.string.search_position, results.size - index, results.size)
+                        else -> stringResource(if (search.hasMore) R.string.search_position_more else R.string.search_position, index + 1, results.size)
                     },
                     style = OtmType.Body.copy(fontWeight = FontWeight.SemiBold),
                     color = Otm.Ink,
                 )
             }
-            val any = !results.isNullOrEmpty()
-            IconBtn(OtmIcons.ChevronUp, stringResource(R.string.search_earlier), { onStep(1) }, tint = Otm.SlateDeep, background = Otm.Haze, enabled = any && index < results.orEmpty().lastIndex, tag = "olderMatch")
+            val any = !results.isNullOrEmpty() && !search.loadingMore
+            if (any && search.day != null) {
+                TextAction(stringResource(R.string.search_return), search::returnToMatch, Modifier.testTag("returnToMatch"))
+            }
+            IconBtn(OtmIcons.ChevronUp, stringResource(R.string.search_earlier), { search.step(1) }, tint = Otm.SlateDeep, background = Otm.Haze, enabled = any && (search.hasMore || index < results.orEmpty().lastIndex), tag = "olderMatch")
             Box(Modifier.size(8.dp))
-            IconBtn(OtmIcons.ChevronDown, stringResource(R.string.search_later), { onStep(-1) }, tint = Otm.SlateDeep, background = Otm.Haze, enabled = any && index > 0, tag = "newerMatch")
+            IconBtn(OtmIcons.ChevronDown, stringResource(R.string.search_later), { search.step(-1) }, tint = Otm.SlateDeep, background = Otm.Haze, enabled = any && index > 0, tag = "newerMatch")
         }
     }
 }

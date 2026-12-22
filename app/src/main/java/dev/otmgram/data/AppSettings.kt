@@ -77,12 +77,13 @@ class AppSettings @Inject constructor(
         prefs[BOOKMARKS].orEmpty().filter { it.startsWith("$chatId/") }.mapNotNull { it.substringAfter('/').toLongOrNull() }.toSet()
     }
 
-    suspend fun toggleBookmark(chatId: Long, id: Long) {
-        settings.edit {
-            val key = "$chatId/$id"
+    suspend fun toggleBookmark(chatId: Long, id: Long): Boolean {
+        val key = "$chatId/$id"
+        val updated = settings.edit {
             val current = it[BOOKMARKS].orEmpty()
             it[BOOKMARKS] = if (key in current) current - key else current + key
         }
+        return key in updated[BOOKMARKS].orEmpty()
     }
 
     suspend fun clearBookmarks() {

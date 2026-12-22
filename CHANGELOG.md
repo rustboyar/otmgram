@@ -12,6 +12,8 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 - Pinch the camera preview to zoom before or while recording a video circle. Tap the zoom level to reset.
 
 ### Changed
+- Open Bookmarks from the chat header. Adding or removing a bookmark shows a confirmation.
+- Search filters show the active choice. Jump to date uses the same calendar as Send later and keeps your place in the results.
 - Review shared text separately from your draft. Back takes you to the chat list so you can choose someone else.
 - The recording bar uses a Stop button for voice preview. Playback sits between Trash and Send, and discarding a recording requires confirmation.
 - Voted and closed polls show result bars when Telegram makes results available. Your answers are marked for screen readers too. If you can’t vote, the poll explains why.
@@ -22,6 +24,8 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 - Apply keeps an edit. Style opens text formatting. Filters, Reset and text Size each have distinct icons, and the gallery menu groups folders under Albums.
 
 ### Fixed
+- Search continues past 100 matches. The counter starts at the newest match and shows a “+” while more results are available.
+- Conversation widgets save the title and chat together. Opening a chat from the launcher or a notification also works when Android reuses the activity.
 - Shared files are copied before Send becomes available, so leaving the chat after sending no longer interrupts access to the original files.
 - Saving a video and watching it can run together. Videos already on the phone play locally. The viewer shows progress while buffering and offers Retry if playback fails.
 - Spoilers stay hidden in replies, chat previews, notifications and message selection. A notification without formatting shows the message type until the full message arrives.

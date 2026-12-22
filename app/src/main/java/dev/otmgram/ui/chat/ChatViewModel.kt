@@ -297,7 +297,11 @@ class ChatViewModel @Inject constructor(
 
     fun bookmark(item: MessageItem) {
         menu = null
-        action { appSettings.toggleBookmark(chatId, item.id) }
+        action {
+            val added = appSettings.toggleBookmark(chatId, item.id)
+            notice = strings.get(if (added) R.string.bookmark_added else R.string.bookmark_removed)
+            if (search.filter.kind == SearchKind.Bookmarks) search.reload()
+        }
     }
 
     suspend fun findSenders(query: String): List<Pair<Long, String>> =
@@ -306,26 +310,32 @@ class ChatViewModel @Inject constructor(
             id to td.send(TdApi.GetUser(id)).fullName()
         }
 
-    fun jumpToDay(day: java.time.LocalDate) = action {
+    fun jumpToDay(day: java.time.LocalDate) = search.jumpToDay(day) {
         val end = day.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond() - 1
         val message = td.send(TdApi.GetChatMessageByDate(chatId, end.toInt()))
-        search.close()
         jumpTo(message.id)
     }
+
+    private fun List<TdApi.Message>.asResults(): List<SearchResult> {
+        val names = session.history.value.senderNames
+        return map { SearchResult(it.id, names[it.senderKey()], it.summary(strings), it.date) }
+    }
+
+    suspend fun bookmarkedMessages(query: String = "", sender: Long? = null): List<SearchResult> =
+        appSettings.bookmarks(chatId).first().sortedDescending().chunked(100).flatMap { ids ->
+            td.send(TdApi.GetMessages(chatId, ids.toLongArray())).messages.filterNotNull()
+        }.filter { sender == null || it.senderKey() == sender }.asResults().filter { it.text.contains(query, ignoreCase = true) }
 
     /** Find in chat. */
     val search = ChatSearch(
         viewModelScope,
-        search = { query, filter ->
-            val names = session.history.value.senderNames
-            val matches = if (filter.kind == SearchKind.Bookmarks) {
-                appSettings.bookmarks(chatId).first().sortedDescending().chunked(100).flatMap { ids ->
-                    td.send(TdApi.GetMessages(chatId, ids.toLongArray())).messages.filterNotNull()
-                }.filter { message ->
-                    (filter.sender == null || message.senderKey() == filter.sender.first) && message.summary(strings).contains(query, ignoreCase = true)
-                }
-            } else session.search(query, filter.sender?.first, filter.kind.tdFilter())
-            matches.map { SearchResult(it.id, names[it.senderKey()], it.summary(strings), it.date) }
+        search = { query, filter, from ->
+            if (filter.kind == SearchKind.Bookmarks) {
+                SearchPage(bookmarkedMessages(query, filter.sender?.first))
+            } else {
+                val page = session.search(query, filter.sender?.first, filter.kind.tdFilter(), from)
+                SearchPage(page.messages.toList().asResults(), page.nextFromMessageId)
+            }
         },
         show = ::show,
         onError = ::showError,

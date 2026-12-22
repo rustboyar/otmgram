@@ -82,6 +82,19 @@ class ChatSessionTest {
     }
 
     @Test
+    fun `chat search preserves Telegram offsets on a short page with filters`() = runTest {
+        val session = open()
+        td.on<TdApi.SearchChatMessages> { TdApi.FoundChatMessages(-1, arrayOf(message(20)), 12) }
+        val page = session.search("travel", 42, TdApi.SearchMessagesFilterDocument(), 35)
+        assertEquals(12L, page.nextFromMessageId)
+        val request = td.sent<TdApi.SearchChatMessages>().single()
+        assertEquals(35L, request.fromMessageId)
+        assertEquals("travel", request.query)
+        assertEquals(42L, (request.senderId as TdApi.MessageSenderUser).userId)
+        assertTrue(request.filter is TdApi.SearchMessagesFilterDocument)
+    }
+
+    @Test
     fun `opening loads the history and the read mark`() = runTest {
         val session = open()
         assertEquals(listOf(30L, 20L, 10L), session.ids)

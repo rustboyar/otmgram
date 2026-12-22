@@ -143,23 +143,41 @@ private fun ForwardSwitch(label: String, checked: Boolean, tag: String, onChange
     }
 }
 
-/** All pinned messages, newest first; a tap goes to one. */
+/** Pinned messages and bookmarks both open at the selected message. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PinnedSheet(pinned: List<SearchResult>, onGoTo: (messageId: Long) -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+internal fun MessageListSheet(
+    messages: List<SearchResult>?,
+    onGoTo: (messageId: Long) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    bookmarks: Boolean = false,
+    failed: Boolean = false,
+) {
     OtmSheet(onDismiss, modifier) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.pinned_title), style = OtmType.BarTitle.copy(fontSize = 20.sp), color = Otm.Ink, modifier = Modifier.weight(1f))
+            Text(stringResource(if (bookmarks) R.string.bookmarks else R.string.pinned_title), style = OtmType.BarTitle.copy(fontSize = 20.sp), color = Otm.Ink, modifier = Modifier.weight(1f))
             IconBtn(OtmIcons.Close, stringResource(R.string.close), onDismiss, tint = Otm.InkSoft)
         }
+        if (messages.isNullOrEmpty() && bookmarks) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val label = when {
+                    failed -> R.string.bookmarks_failed
+                    messages == null -> R.string.search_searching
+                    else -> R.string.bookmarks_empty
+                }
+                Text(stringResource(label), style = OtmType.Name, color = Otm.Ink)
+                if (messages != null && !failed) Text(stringResource(R.string.bookmarks_hint), style = OtmType.Body, color = Otm.InkSoft)
+            }
+        }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp).padding(horizontal = 8.dp)) {
-            items(pinned, key = { it.messageId }) { message ->
+            items(messages.orEmpty(), key = { it.messageId }) { message ->
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
                         .clickable(role = Role.Button) { onGoTo(message.messageId) }
-                        .testTag("pinnedItem")
+                        .testTag(if (bookmarks) "bookmarkItem" else "pinnedItem")
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {

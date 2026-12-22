@@ -1,6 +1,8 @@
 package dev.otmgram.ui.chat
 
+import android.content.Intent
 import android.os.Build
+import android.widget.TextView
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.Text
@@ -17,15 +19,20 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.otmgram.MainActivity
+import dev.otmgram.R
 import dev.otmgram.core.media.OutgoingFiles
 import dev.otmgram.ui.ChatRoute
 import dev.otmgram.ui.ChatsRoute
 import dev.otmgram.ui.IncomingShare
 import dev.otmgram.ui.LocalCalls
+import dev.otmgram.ui.chats.ConversationWidget
 import dev.otmgram.ui.media.FullVideo
 import dev.otmgram.ui.media.LocalFileRepository
 import dev.otmgram.ui.media.ViewerContent
 import dev.otmgram.ui.theme.OtmgramTheme
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
 import org.junit.Rule
@@ -91,6 +98,33 @@ class ChatNavigationTest {
         } finally {
             file.delete()
         }
+    }
+
+    @Test
+    fun widgetRestoresItsTitleAndHandlesANewChatIntent() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val activity = compose.activity
+        val tile = 903841
+        fun label(): String = (ConversationWidget.restoredViews(activity, tile).apply(activity, null) as TextView).text.toString()
+        assertTrue(runBlocking { ConversationWidget.configure(activity, tile, 1234L, "Hiking group") })
+        compose.runOnUiThread {
+            try {
+                assertEquals("Hiking group", label())
+                instrumentation.callActivityOnNewIntent(activity, Intent(activity.intent).putExtra(MainActivity.EXTRA_OPEN_CHAT, -77L))
+                assertEquals(-77L, activity.pendingChatId)
+            } finally {
+                ConversationWidget().onDeleted(activity, intArrayOf(tile))
+            }
+            assertEquals(activity.getString(R.string.widget_empty), label())
+        }
+    }
+
+    @Test
+    fun chatHeaderOpensBookmarksWithoutStartingSearch() {
+        openChat(ChatRoute(1234L))
+        compose.onNodeWithTag("bookmarks").performClick()
+        compose.onNodeWithText("No bookmarks in this chat").assertExists()
+        compose.onNodeWithTag("query").assertDoesNotExist()
     }
 
     private fun openChat(route: ChatRoute, share: IncomingShare? = null) {

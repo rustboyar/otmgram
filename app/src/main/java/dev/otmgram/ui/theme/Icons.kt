@@ -31,6 +31,7 @@ object OtmIcons {
     val Video = stroke("Video", "M4 6H14Q16 6 16 8V16Q16 18 14 18H4Q2 18 2 16V8Q2 6 4 6Z", "M16 10L22 7V17L16 14")
     val Back = stroke("Back", "M15 5l-7 7 7 7")
     val Close = stroke("Close", "M6 6l12 12M18 6L6 18")
+    val Calendar = stroke("Calendar", "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2zM7 3v4M17 3v4M3 10h18M8 15h2M14 15h2")
     val Bookmark = stroke("Bookmark", "M6 4h12v17l-6-4-6 4z")
     val Search = stroke("Search", circle(11f, 11f, 7f), "M20 20l-3.5-3.5")
     val Attach = stroke("Attach", "M20 11.5l-8.2 8.2a5 5 0 0 1-7-7L13 4.5a3.4 3.4 0 0 1 4.8 4.8l-8.2 8.2a1.7 1.7 0 0 1-2.4-2.4l7.5-7.5")

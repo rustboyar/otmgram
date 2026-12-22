@@ -21,12 +21,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.otmgram.MainActivity
 import dev.otmgram.R
@@ -34,6 +38,9 @@ import dev.otmgram.ui.theme.Otm
 import dev.otmgram.ui.theme.OtmType
 import dev.otmgram.ui.theme.OtmgramTheme
 import dev.otmgram.ui.theme.paper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * A launcher tile for one chosen conversation. Its id and the title last shown are kept, in
@@ -51,8 +58,7 @@ class ConversationWidget : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
-        ids.forEach { draw(context, it, prefs.getLong(it.toString(), 0L), prefs.getString(titleKey(it), null)) }
+        ids.forEach { id -> manager.updateAppWidget(id, restoredViews(context, id)) }
     }
 
     companion object {
@@ -65,20 +71,30 @@ class ConversationWidget : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             manager.getAppWidgetIds(ComponentName(context, ConversationWidget::class.java)).forEach { id ->
                 val chat = chats?.find { it.id == prefs.getLong(id.toString(), 0L) }
-                update(context, id, chat?.id ?: 0L, chat?.title)
+                // A chat outside the selected folder loses its title, but keeps its configured ID.
+                if (prefs.getString(titleKey(id), null) != chat?.title) prefs.edit { putString(titleKey(id), chat?.title) }
+                manager.updateAppWidget(id, views(context, id, chat?.id ?: 0L, chat?.title))
             }
         }
 
-        /** Shows [chat] on the tile and remembers its [title]; no title for a chat that left the folder. */
-        fun update(context: Context, id: Int, chat: Long, title: String?) {
+        /** Finish persisting both fields before the picker tells the launcher it succeeded. */
+        internal suspend fun configure(context: Context, id: Int, chat: Long, title: String): Boolean = withContext(Dispatchers.IO) {
+            val saved = context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit()
+                .putLong(id.toString(), chat)
+                .putString(titleKey(id), title)
+                .commit()
+            if (saved) AppWidgetManager.getInstance(context).updateAppWidget(id, views(context, id, chat, title))
+            saved
+        }
+
+        internal fun restoredViews(context: Context, id: Int): RemoteViews {
             val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
-            if (prefs.getString(titleKey(id), null) != title) prefs.edit { if (title == null) remove(titleKey(id)) else putString(titleKey(id), title) }
-            draw(context, id, chat, title)
+            return views(context, id, prefs.getLong(id.toString(), 0L), prefs.getString(titleKey(id), null))
         }
 
         private fun titleKey(id: Int) = "title-$id"
 
-        private fun draw(context: Context, id: Int, chat: Long, title: String?) {
+        private fun views(context: Context, id: Int, chat: Long, title: String?): RemoteViews {
             // As a message's notification opens its chat: a fresh task, the chat over the chat
             // list, whatever was open. The data tells the tiles' intents apart; extras don't.
             val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
@@ -89,7 +105,7 @@ class ConversationWidget : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.conversation_widget)
             views.setTextViewText(R.id.conversation, title ?: context.getString(R.string.widget_empty))
             views.setOnClickPendingIntent(R.id.conversation, PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-            AppWidgetManager.getInstance(context).updateAppWidget(id, views)
+            return views
         }
     }
 }
@@ -108,17 +124,26 @@ class WidgetPicker : ComponentActivity() {
         }
         setContent {
             val chats by model.chats.collectAsStateWithLifecycle()
+            var saving by remember { mutableStateOf(false) }
+            var failed by remember { mutableStateOf(false) }
             val dark = androidx.compose.foundation.isSystemInDarkTheme()
             OtmgramTheme(dark) {
                 Column(Modifier.fillMaxSize().paper().safeDrawingPadding().padding(20.dp)) {
                     Text(stringResource(R.string.widget_choose), color = Otm.Ink, style = OtmType.BarTitle)
+                    if (failed) Text(stringResource(R.string.widget_save_failed), color = Otm.Error, style = OtmType.Body)
                     LazyColumn {
                         items(chats.orEmpty(), key = { it.id }) { chat ->
-                            TextButton(onClick = {
-                                getSharedPreferences(ConversationWidget.STORE, MODE_PRIVATE).edit { putLong(id.toString(), chat.id) }
-                                ConversationWidget.update(this@WidgetPicker, id, chat.id, chat.title)
-                                setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
-                                finish()
+                            TextButton(enabled = !saving, onClick = {
+                                saving = true
+                                lifecycleScope.launch {
+                                    if (ConversationWidget.configure(this@WidgetPicker, id, chat.id, chat.title)) {
+                                        setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+                                        finish()
+                                    } else {
+                                        saving = false
+                                        failed = true
+                                    }
+                                }
                             }, modifier = Modifier.fillMaxWidth()) { Text(chat.title) }
                         }
                     }

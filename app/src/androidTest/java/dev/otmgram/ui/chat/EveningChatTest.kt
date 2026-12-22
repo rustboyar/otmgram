@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -39,6 +41,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.time.LocalDate
 
 class EveningChatTest {
     @get:Rule val compose = createComposeRule()
@@ -98,7 +101,7 @@ class EveningChatTest {
         lateinit var search: ChatSearch
         compose.setContent {
             val scope = rememberCoroutineScope()
-            search = androidx.compose.runtime.remember { ChatSearch(scope, { _, _ -> emptyList() }, {}, {}).apply { open() } }
+            search = androidx.compose.runtime.remember { ChatSearch(scope, { _, _, _ -> SearchPage(emptyList()) }, {}, {}).apply { open() } }
             OtmgramTheme(true) {
                 Column(Modifier.fillMaxSize().background(Otm.Paper).safeDrawingPadding()) {
                     SearchControls(search, true, {}, { emptyList() })
@@ -107,12 +110,49 @@ class EveningChatTest {
             }
         }
         compose.onNodeWithText(context.getString(R.string.filter_all)).performClick()
+        compose.onNodeWithTag("filter-All").assertIsSelected()
         compose.onNodeWithText(context.getString(R.string.filter_files)).performClick()
+        compose.onNodeWithTag("kindFilter").assertIsSelected()
         compose.runOnIdle { assertEquals(SearchKind.Files, search.filter.kind) }
         compose.onNodeWithText("Forest").performClick()
         assertNull(vote)
         compose.onNodeWithText(context.getString(R.string.poll_vote)).performClick()
         assertEquals(setOf(1), vote)
+    }
+
+    @Test
+    fun jumpCalendarKeepsTheSearchAndReturnsToTheSameMatch() {
+        lateinit var search: ChatSearch
+        val shown = mutableListOf<Long>()
+        compose.setContent {
+            val scope = rememberCoroutineScope()
+            search = androidx.compose.runtime.remember {
+                ChatSearch(scope, { _, _, _ -> SearchPage(listOf(SearchResult(15, "Maya", "Trip", 0)), 12) }, { shown.add(it) }, { throw it }).apply {
+                    type("Trip")
+                    filterBy(SearchFilter(SearchKind.Files))
+                }
+            }
+            OtmgramTheme {
+                Column(Modifier.fillMaxSize().background(Otm.Paper).safeDrawingPadding()) {
+                    SearchControls(search, true, { day -> search.jumpToDay(day) { shown += 77L } }, { emptyList() })
+                    FindStepper(search)
+                }
+            }
+        }
+        compose.waitUntil(5000L) { search.results != null }
+        compose.onNodeWithText("1 of 1+").assertIsDisplayed()
+        compose.onNodeWithTag("olderMatch").assertIsEnabled()
+        compose.onNodeWithTag("dateFilter").performClick()
+        compose.onNodeWithText("Jump to date").assertIsDisplayed()
+        compose.onNodeWithTag("pickDate").performClick()
+        compose.onNodeWithTag("dateFilter").assertIsSelected()
+        compose.runOnIdle {
+            assertEquals(LocalDate.now(), search.day)
+            assertEquals("Trip", search.query)
+            assertEquals(SearchKind.Files, search.filter.kind)
+        }
+        compose.onNodeWithTag("returnToMatch").performClick()
+        compose.runOnIdle { assertEquals(listOf(15L, 77L, 15L), shown) }
     }
 
     @Test

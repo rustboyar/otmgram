@@ -73,29 +73,30 @@ sealed interface RootState {
 }
 
 @Composable
-fun AppRoot(openChatId: Long? = null, share: IncomingShare? = null, viewModel: RootViewModel = hiltViewModel()) {
+fun AppRoot(openChatId: Long?, onChatHandled: (Long) -> Unit, share: IncomingShare? = null, viewModel: RootViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     when (val s = state) {
         RootState.Loading -> LoadingScreen()
         is RootState.Auth -> AuthScreen(s.state, hiltViewModel())
         is RootState.PickFolder -> FolderPickerScreen(s.folders, s.previousMissing)
-        RootState.Chats -> MainNavHost(openChatId, share)
+        RootState.Chats -> MainNavHost(openChatId, onChatHandled, share)
     }
 }
 
 @Composable
-private fun MainNavHost(openChatId: Long?, share: IncomingShare?, viewModel: RootViewModel = hiltViewModel()) {
+private fun MainNavHost(openChatId: Long?, onChatHandled: (Long) -> Unit, share: IncomingShare?, viewModel: RootViewModel = hiltViewModel()) {
     val navController = rememberNavController()
     var sharing by rememberSaveable { mutableStateOf(share != null) }
     var selectedForShare by rememberSaveable { mutableLongStateOf(0L) }
-    // Once: not again after a rotation, which keeps the activity's intent.
-    var openedChat by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openChatId) {
-        if (openChatId != null && !openedChat) {
-            openedChat = true
-            // Only a chat of the folder: any app can start this activity with any id.
-            if (viewModel.isInFolder(openChatId)) navController.navigate(ChatRoute(openChatId))
+        val chatId = openChatId ?: return@LaunchedEffect
+        // Any app can send an intent. Always check membership, including on warm launches.
+        if (viewModel.isInFolder(chatId)) {
+            sharing = false
+            selectedForShare = 0L
+            navController.navigate(ChatRoute(chatId)) { popUpTo<ChatsRoute>() }
         }
+        onChatHandled(chatId)
     }
     NavHost(
         navController,
