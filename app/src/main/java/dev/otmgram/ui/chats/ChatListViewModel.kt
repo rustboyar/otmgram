@@ -166,7 +166,7 @@ class ChatListViewModel @Inject constructor(
     /** "You: …", "Anna: …" in a group, or the message alone in a private chat. */
     private suspend fun foundText(message: TdApi.Message, chat: ChatItem): String {
         val text = message.summary(strings)
-        if (chat.isSavedMessages) return text
+        if (chat.isSavedMessages || message.content is TdApi.MessageCall) return text
         if (message.isOutgoing) return strings.get(R.string.preview_you, text)
         val sender = message.senderId
         val fromTheChat = sender is TdApi.MessageSenderUser && sender.userId == chat.id
@@ -258,7 +258,7 @@ private fun FolderChat.toItem(strings: Strings) = ChatItem(
     preview = chat.lastMessage?.let { message ->
         val text = message.summary(strings)
         when {
-            isSavedMessages -> text
+            isSavedMessages || message.content is TdApi.MessageCall -> text
             message.isOutgoing -> strings.get(R.string.preview_you, text)
             lastSenderName != null -> strings.get(R.string.preview_sender, lastSenderName, text)
             else -> text

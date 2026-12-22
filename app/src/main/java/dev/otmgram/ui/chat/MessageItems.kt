@@ -70,7 +70,7 @@ internal fun ChatHistory.toItems(isGroup: Boolean, strings: Strings, cache: Item
                 media = media,
                 animatedEmoji = (message.content as? TdApi.MessageAnimatedEmoji)?.animatedEmoji?.sticker?.toSticker()?.toMedia(),
                 text = when {
-                    message.isService -> null // Names who did it: not by content alone.
+                    message.isService || message.content is TdApi.MessageCall -> null // Actor or direction comes from the message.
                     rich != null -> rich.text
                     media != null -> message.content.caption()
                     else -> message.summary(strings)
@@ -115,7 +115,7 @@ internal fun ChatHistory.toItems(isGroup: Boolean, strings: Strings, cache: Item
                     else -> ReplyPreview(null, strings.get(R.string.reply_deleted))
                 }
             },
-            text = parts.text ?: message.eventNote(strings) { senderNames[it] },
+            text = parts.text ?: if (message.isService) message.eventNote(strings) { senderNames[it] } else message.summary(strings),
             media = media,
             animatedEmoji = parts.animatedEmoji,
             choices = message.content.choices(),

@@ -3,6 +3,7 @@ package dev.otmgram.ui.chat
 import dev.otmgram.data.ChatHistory
 import dev.otmgram.data.SenderPhoto
 import dev.otmgram.data.StickerKind
+import dev.otmgram.data.summary
 import dev.otmgram.testing.NOON_2026_10_23
 import dev.otmgram.testing.TestStrings
 import dev.otmgram.testing.file
@@ -19,6 +20,36 @@ class MessageItemsTest {
 
     private fun history(vararg messages: TdApi.Message, lastReadOutbox: Long = 0, names: Map<Long, String> = mapOf(2L to "Anna", 3L to "Lea")) =
         ChatHistory(messages = messages.toList(), senderNames = names, lastReadOutboxMessageId = lastReadOutbox)
+
+    @Test
+    fun `call history shows direction type and elapsed time and keeps it in replies`() {
+        val video = TdApi.MessageCall(1, true, TdApi.CallDiscardReasonHungUp(), 3723)
+        val voice = TdApi.MessageCall(2, false, TdApi.CallDiscardReasonHungUp(), 65)
+        val items = history(
+            message(5, replyTo = 4),
+            message(4, video, outgoing = true),
+            message(3, video),
+            message(2, voice, outgoing = true),
+            message(1, voice),
+        ).toItems(false, TestStrings)
+        assertEquals(
+            listOf("Outgoing video call · 1:02:03", "Incoming video call · 1:02:03", "Outgoing call · 1:05", "Incoming call · 1:05"),
+            items.drop(1).map { it.text },
+        )
+        assertEquals(items[1].text, items[0].replyTo?.text)
+        assertEquals("Video call · 1:02:03", video.summary(TestStrings))
+    }
+
+    @Test
+    fun `unanswered calls show their outcome without a zero duration`() {
+        fun call(reason: TdApi.CallDiscardReason, outgoing: Boolean = false) =
+            message(1, TdApi.MessageCall(1, false, reason, 0), outgoing = outgoing).summary(TestStrings)
+        assertEquals("Incoming call · Missed", call(TdApi.CallDiscardReasonMissed()))
+        assertEquals("Outgoing call · No answer", call(TdApi.CallDiscardReasonMissed(), outgoing = true))
+        assertEquals("Incoming call · Declined", call(TdApi.CallDiscardReasonDeclined()))
+        assertEquals("Outgoing call · Failed", call(TdApi.CallDiscardReasonDisconnected(), outgoing = true))
+        assertEquals("Incoming call", call(TdApi.CallDiscardReasonEmpty()))
+    }
 
     @Test
     fun `delivery of your messages`() {

@@ -2,6 +2,9 @@ package dev.otmgram.core.call
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -52,10 +55,13 @@ class CallEngineTest {
             compose.waitUntil(10_000) { calls.state.value?.cameraReady == true }
             compose.onNodeWithText(ctx.getString(R.string.call_preview_only)).assertExists()
             if (calls.state.value?.canSwitch == true) {
-                compose.onNodeWithText(ctx.getString(R.string.call_front)).assertExists()
-                compose.onNodeWithContentDescription(ctx.getString(R.string.call_flip)).performClick()
+                val flip = compose.onNodeWithContentDescription(ctx.getString(R.string.call_flip))
+                compose.onNodeWithText(ctx.getString(R.string.call_front)).assertDoesNotExist()
+                flip.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, ctx.getString(R.string.call_front)))
+                flip.performClick()
                 compose.waitUntil(10_000) { calls.state.value?.front == false }
-                compose.onNodeWithText(ctx.getString(R.string.call_rear)).assertExists()
+                compose.onNodeWithText(ctx.getString(R.string.call_rear)).assertDoesNotExist()
+                flip.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, ctx.getString(R.string.call_rear)))
                 assertTrue(!calls.previewFront)
             }
             val front = calls.state.value?.front

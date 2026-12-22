@@ -16,9 +16,9 @@ val TdApi.Message.isService: Boolean
     }
 
 /** One-line description of a message: its text, or the kind of media with caption. */
-fun TdApi.Message.summary(strings: Strings): String = content.summary(strings)
+fun TdApi.Message.summary(strings: Strings): String = content.summary(strings, isOutgoing)
 
-fun TdApi.MessageContent.summary(strings: Strings): String {
+fun TdApi.MessageContent.summary(strings: Strings, outgoing: Boolean? = null): String {
     fun kind(id: Int) = strings.get(id)
     fun withCaption(kind: String, caption: TdApi.FormattedText) =
         if (caption.text.isEmpty()) kind else strings.get(R.string.summary_with_caption, kind, caption.text)
@@ -36,7 +36,7 @@ fun TdApi.MessageContent.summary(strings: Strings): String {
         is TdApi.MessageAudio -> withCaption(kind(R.string.summary_audio), content.caption)
         is TdApi.MessageLocation -> kind(R.string.summary_location)
         is TdApi.MessageLiveLocation -> kind(R.string.summary_live_location)
-        is TdApi.MessageCall -> kind(if (content.isVideo) R.string.summary_video_call else R.string.summary_call)
+        is TdApi.MessageCall -> content.callSummary(strings, outgoing)
         is TdApi.MessageDice -> content.emoji + if (content.value > 0) " ${content.value}" else ""
         is TdApi.MessageStakeDice -> kind(R.string.summary_dice) + " ${content.value}"
         is TdApi.MessagePoll -> content.poll?.question?.text?.takeIf { it.isNotBlank() } ?: kind(R.string.kind_poll)
@@ -121,6 +121,24 @@ fun TdApi.MessageContent.summary(strings: Strings): String {
         is TdApi.MessageWebAppDataReceived, is TdApi.MessageWebAppDataSent -> kind(R.string.kind_web_app_data_sent)
         else -> kind(R.string.kind_unsupported)
     }
+}
+
+/** A reply may include the call content without the original message's direction. */
+private fun TdApi.MessageCall.callSummary(strings: Strings, outgoing: Boolean?): String {
+    val label = when (outgoing) {
+        true -> if (isVideo) R.string.call_outgoing_video else R.string.call_outgoing_voice
+        false -> if (isVideo) R.string.call_incoming_video else R.string.call_incoming_voice
+        null -> if (isVideo) R.string.summary_video_call else R.string.summary_call
+    }
+    val detail = when {
+        duration >= 3600 -> "%d:%02d:%02d".format(duration / 3600, duration / 60 % 60, duration % 60)
+        duration > 0 -> "%d:%02d".format(duration / 60, duration % 60)
+        discardReason is TdApi.CallDiscardReasonMissed -> strings.get(if (outgoing == true) R.string.call_missed else R.string.call_history_missed)
+        discardReason is TdApi.CallDiscardReasonDeclined -> strings.get(R.string.call_history_declined)
+        discardReason is TdApi.CallDiscardReasonDisconnected -> strings.get(R.string.call_history_failed)
+        else -> return strings.get(label)
+    }
+    return strings.get(R.string.call_history_detail, strings.get(label), detail)
 }
 
 /**

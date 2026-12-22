@@ -34,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -166,10 +168,7 @@ internal fun CallOverlay(calls: Calls) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (showLocal && !showRemote) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(stringResource(if (ui.front) R.string.call_front else R.string.call_rear), color = Otm.NightText, style = OtmType.Name)
-                        if (ui.canSwitch) CameraSwitch(calls, ui)
-                    }
+                    if (ui.canSwitch) CameraSwitch(calls, ui)
                     if (ui.phase == CallPhase.Confirm) Text(stringResource(R.string.call_preview_only), color = Otm.NightSoft, style = OtmType.Body)
                 }
                 if (ui.cameraFailed && !ended) Text(stringResource(R.string.call_camera_unavailable), color = Otm.NightText)
@@ -207,7 +206,12 @@ internal fun CallOverlay(calls: Calls) {
 
 @Composable
 private fun CameraSwitch(calls: Calls, ui: CallUi) {
-    IconBtn(OtmIcons.SwitchCamera, stringResource(R.string.call_flip), calls::flip, enabled = ui.cameraReady && !ui.switching, tint = Otm.NightText)
+    val lens = stringResource(if (ui.front) R.string.call_front else R.string.call_rear)
+    IconBtn(
+        OtmIcons.SwitchCamera, stringResource(R.string.call_flip), calls::flip,
+        modifier = Modifier.semantics { stateDescription = lens },
+        enabled = ui.cameraReady && !ui.switching, tint = Otm.NightText,
+    )
 }
 
 @Composable

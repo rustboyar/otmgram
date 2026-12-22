@@ -6,10 +6,12 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 ## Unreleased
 
 ### Added
+- Chat history shows incoming and outgoing calls, their duration or why they didn’t connect.
 - Choose System, 24-hour or 12-hour time with AM/PM in Settings. The scheduling picker follows the same choice.
 - Pinch the camera preview to zoom before or while recording a video circle. Tap the zoom level to reset.
 
 ### Changed
+- The video call preview keeps the camera switch without a front or rear camera label.
 - Tap a gallery tile to preview it without selecting it. You can play a video, select the item, or send a single photo directly from the preview.
 - Apply keeps an edit. Style opens text formatting. Filters, Reset and text Size each have distinct icons, and the gallery menu groups folders under Albums.
 
