@@ -13,6 +13,7 @@
     <string name="notice_downloading">Downloading %1$s…</string>
     <string name="notice_saved_to_downloads">Saved to Downloads</string>
     <string name="notice_cant_record">Couldn’t start recording. Check microphone access and try again.</string>
+    <string name="notice_recording_elsewhere">A voice message is already being recorded in another chat. Send or discard it first.</string>
     <string name="notice_no_location">Couldn\'t get your location. Is location turned on?</string>
     <string name="notice_message_not_found">Message not found</string>
     <string name="notice_cant_delete">These messages can\'t be deleted</string>
@@ -215,10 +216,12 @@
     <string name="bookmark_added">Bookmark added</string>
     <string name="bookmark_removed">Bookmark removed</string>
     <string name="bookmarks_empty">No bookmarks in this chat</string>
-    <string name="bookmarks_hint">Tap a message and choose Bookmark to save it here.</string>
+    <string name="bookmarks_hint">Tap a message and choose Bookmark to save it here. Bookmarks stay on this device.</string>
+    <string name="bookmarked">Bookmarked</string>
     <string name="bookmarks_failed">Couldn’t load bookmarks. Please try again.</string>
     <string name="search_position_more">%1$d of %2$d+</string>
     <string name="search_return">Back to match</string>
+    <string name="search_date_nearest">No messages on %1$s. Showing %2$s.</string>
     <string name="search_jump">Jump to date</string>
     <string name="filter_all">All messages</string>
     <string name="filter_files">Files</string>

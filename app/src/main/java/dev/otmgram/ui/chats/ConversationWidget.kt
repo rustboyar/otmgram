@@ -31,6 +31,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
+import dev.otmgram.LaunchKey
 import dev.otmgram.MainActivity
 import dev.otmgram.R
 import dev.otmgram.ui.theme.AppAppearance
@@ -101,7 +102,7 @@ class ConversationWidget : AppWidgetProvider() {
             val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             if (chat != 0L) {
                 open.data = "otmgram://chat/$chat".toUri()
-                open.putExtra(MainActivity.EXTRA_OPEN_CHAT, chat)
+                LaunchKey.sign(context, open.putExtra(MainActivity.EXTRA_OPEN_CHAT, chat))
             }
             val views = RemoteViews(context.packageName, R.layout.conversation_widget)
             views.setTextViewText(R.id.conversation, title ?: context.getString(R.string.widget_empty))

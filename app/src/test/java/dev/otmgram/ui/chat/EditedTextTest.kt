@@ -67,4 +67,26 @@ class EditedTextTest {
         // Another emoji typed over it shares the high surrogate: the old one still goes whole.
         assertEquals(emptyList<Any>(), carried(original, "hi \uD83D\uDE01 there"))
     }
+
+    @Test
+    fun `fixing a typo inside a link keeps where it leads`() {
+        //                   0123456789012
+        val original = text("see the lnik now", link(8, 4))
+        assertEquals(listOf(Triple(8, 4, "TextEntityTypeTextUrl")), carried(original, "see the link now"))
+        assertEquals(listOf(Triple(8, 5, "TextEntityTypeTextUrl")), carried(original, "see the lnxik now"))
+        // Trimmed from outside: what's left of its text still leads there.
+        assertEquals(listOf(Triple(8, 2, "TextEntityTypeTextUrl")), carried(original, "see the ln!"))
+    }
+
+    @Test
+    fun `a repeated letter typed or deleted beside formatting stays outside it`() {
+        val original = text("see link", link(4, 4))
+        assertEquals(listOf(Triple(5, 4, "TextEntityTypeTextUrl")), carried(original, "see llink"))
+        assertEquals(listOf(Triple(2, 4, "TextEntityTypeTextUrl")), carried(text("a llink", link(3, 4)), "a link"))
+        val mention = TdApi.TextEntity(3, 4, TdApi.TextEntityTypeMentionName(7))
+        assertEquals(listOf(Triple(4, 4, "TextEntityTypeMentionName")), carried(text("hi Anna", mention), "hi AAnna"))
+        // Typed into a name, the mention grows; with part of the name removed it goes.
+        assertEquals(listOf(Triple(3, 5, "TextEntityTypeMentionName")), carried(text("hi Anna", mention), "hi Annna"))
+        assertEquals(emptyList<Any>(), carried(text("hi Anna", mention), "hi Ana"))
+    }
 }

@@ -33,6 +33,12 @@ object OtmIcons {
     val Close = stroke("Close", "M6 6l12 12M18 6L6 18")
     val Calendar = stroke("Calendar", "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2zM7 3v4M17 3v4M3 10h18M8 15h2M14 15h2")
     val Bookmark = stroke("Bookmark", "M6 4h12v17l-6-4-6 4z")
+
+    /** A message that is bookmarked: the same shape, filled. */
+    val BookmarkFilled = fill("BookmarkFilled", "M6 3.1h12q.9 0 .9.9v17q0 .9-.8.5L12 18.1 5.9 21.5q-.8.4-.8-.5V4q0-.9.9-.9z")
+
+    /** The list of bookmarks: one behind another, unlike the single mark of Saved Messages. */
+    val Bookmarks = stroke("Bookmarks", "M9 7h10v14l-5-3.4L9 21z", "M5 16V3h11")
     val Search = stroke("Search", circle(11f, 11f, 7f), "M20 20l-3.5-3.5")
     val Attach = stroke("Attach", "M20 11.5l-8.2 8.2a5 5 0 0 1-7-7L13 4.5a3.4 3.4 0 0 1 4.8 4.8l-8.2 8.2a1.7 1.7 0 0 1-2.4-2.4l7.5-7.5")
     val Smile = stroke("Smile", circle(12f, 12f, 9f), "M8.5 14.5c1.8 2 5.2 2 7 0", "M9 9.5h.01M15 9.5h.01")

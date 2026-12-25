@@ -299,13 +299,23 @@ internal fun SharedTextPreview(
 }
 
 @Composable
-internal fun ShareProgress(item: Int, total: Int, failed: Boolean, onRetry: () -> Unit, onChangeChat: () -> Unit) {
+internal fun ShareProgress(item: Int, total: Int, failure: ShareFailure?, onRetry: () -> Unit, onChangeChat: () -> Unit) {
     OtmDialog(
-        title = if (failed) stringResource(R.string.share_failed) else stringResource(R.string.share_preparing) + " " + item.coerceAtLeast(1) + "/" + total,
+        title = when (failure) {
+            null -> stringResource(R.string.share_preparing, item.coerceAtLeast(1), total)
+            ShareFailure.TooLarge -> stringResource(R.string.share_too_large)
+            ShareFailure.NoRoom -> stringResource(R.string.share_no_room)
+            ShareFailure.Other -> stringResource(R.string.share_failed)
+        },
         onDismiss = onChangeChat,
         dismissLabel = stringResource(R.string.share_change),
         confirm = {
-            if (failed) TextAction(stringResource(R.string.retry), onRetry) else CircularProgressIndicator(Modifier.size(24.dp))
+            when (failure) {
+                null -> CircularProgressIndicator(Modifier.size(24.dp))
+                // No retry can make an oversized file fit.
+                ShareFailure.TooLarge -> Unit
+                else -> TextAction(stringResource(R.string.retry), onRetry, Modifier.testTag("retryShare"))
+            }
         },
     )
 }

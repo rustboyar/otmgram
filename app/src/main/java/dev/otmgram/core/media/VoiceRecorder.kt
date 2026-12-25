@@ -43,6 +43,9 @@ class VoiceRecorder @Inject constructor(
     private val amplitudes = mutableListOf<Int>()
     private var sampling: Job? = null
 
+    /** True from [start] until the recording is stopped or cancelled. */
+    val busy: Boolean get() = recorder != null
+
     /** Starts recording; needs the RECORD_AUDIO permission. */
     fun start() {
         if (recorder != null) return

@@ -64,6 +64,8 @@ class Calls @Inject constructor(
     private var hosts = 0
     private var ringEnabled = false
     private var cameraSession = 0
+    private var setupSince = 0L
+    private val refused = ArrayDeque<Int>()
 
     @Volatile private var engine: CallEngine? = null
 
@@ -120,6 +122,8 @@ class Calls @Inject constructor(
         connected = CompletableDeferred()
         starting = false
         ringEnabled = false
+        // An answered call is setting up from now; one being dialed, once the other side picks up.
+        setupSince = if (ui.phase == CallPhase.Connecting) SystemClock.elapsedRealtime() else 0L
         notifier.cancel(ui.id)
         current.value = ui
         try {
@@ -168,11 +172,20 @@ class Calls @Inject constructor(
             }
         }
         scope.launch {
-            delay(75_000)
-            val phase = current.value?.phase
-            if (generation == token && current.value?.since == 0L) {
-                val missed = phase == CallPhase.Ringing || phase == CallPhase.Dialing
-                end(if (missed) R.string.call_missed else R.string.call_failed)
+            delay(RING_LIMIT_MS)
+            while (generation == token) {
+                val waiting = current.value?.takeIf { it.since == 0L } ?: return@launch
+                if (waiting.unanswered) {
+                    end(R.string.call_missed)
+                    return@launch
+                }
+                // Answered late: connecting gets its own time, not what was left of the ringing.
+                val left = setupSince + SETUP_LIMIT_MS - SystemClock.elapsedRealtime()
+                if (left <= 0) {
+                    end(R.string.call_failed)
+                    return@launch
+                }
+                delay(left)
             }
         }
     }
@@ -185,7 +198,12 @@ class Calls @Inject constructor(
         val status = call.state
         if (call.id == awaiting && status !is TdApi.CallStatePending) awaiting = 0
         var ui = current.value
-        if (ui == null && !call.isOutgoing && status is TdApi.CallStatePending && awaiting != call.id) {
+        val arrival = if (!call.isOutgoing && status is TdApi.CallStatePending && awaiting != call.id) ui.arrival(call.id) else Arrival.Known
+        if (arrival == Arrival.Busy) {
+            refuse(call)
+            return
+        }
+        if (arrival != Arrival.Known) {
             awaiting = call.id
             scope.launch {
                 try {
@@ -196,7 +214,10 @@ class Calls @Inject constructor(
                     } catch (_: TdException) {
                         ""
                     }.ifBlank { context.getString(R.string.call_someone) }
-                    if (awaiting != call.id || current.value != null) return@launch
+                    if (awaiting != call.id) return@launch
+                    // Only a caller who will ring takes the place of a finished call's summary or an unsent offer.
+                    if (current.value.arrival(call.id) == Arrival.Replace) end(discard = false, dismiss = true)
+                    if (current.value != null) return@launch
                     val incoming = CallUi(call.userId, name, call.isVideo, CallPhase.Incoming, call.id)
                     current.value = incoming
                     ringEnabled = ring
@@ -227,6 +248,7 @@ class Calls @Inject constructor(
             is TdApi.CallStateReady -> {
                 if (ready || !starting) return
                 ready = true
+                if (setupSince == 0L) setupSince = SystemClock.elapsedRealtime()
                 current.value = ui.progress(CallPhase.Connecting).copy(emojis = status.emojis.joinToString(" "))
                 val pending = early.toList()
                 early.clear()
@@ -245,7 +267,7 @@ class Calls @Inject constructor(
             }
             is TdApi.CallStateDiscarded -> end(
                 when (status.reason) {
-                    is TdApi.CallDiscardReasonDeclined -> R.string.call_busy
+                    is TdApi.CallDiscardReasonDeclined -> R.string.call_declined
                     is TdApi.CallDiscardReasonMissed -> R.string.call_missed
                     is TdApi.CallDiscardReasonDisconnected -> R.string.call_failed
                     else -> R.string.call_canceled
@@ -262,7 +284,25 @@ class Calls @Inject constructor(
         else -> "other"
     }
 
+    /** Someone calling while this phone is in a call is told so; the chat keeps the declined call. */
+    private fun refuse(call: TdApi.Call) {
+        if (call.id in refused) return
+        refused.addLast(call.id)
+        if (refused.size > 16) refused.removeFirst()
+        scope.launch {
+            try {
+                // Calls from outside the folder are left to the account's other apps.
+                if (!folders.isInFolder(call.userId)) return@launch
+                AppLog.i("Calls", "Declining a second call while busy")
+                td.whileConnected { td.send(TdApi.DiscardCall(call.id, false, "", 0, call.isVideo, 0)) }
+            } catch (e: TdException) {
+                AppLog.w("Calls", "Declining a second call failed with code ${e.error.code}")
+            }
+        }
+    }
+
     private fun exchanging(ui: CallUi) {
+        if (setupSince == 0L) setupSince = SystemClock.elapsedRealtime()
         if (ready || ui.phase == CallPhase.ExchangingKeys) return
         current.value = ui.progress(CallPhase.ExchangingKeys)
         AppLog.i("Calls", "Key exchange on ${networkLabel()}")
@@ -305,7 +345,11 @@ class Calls @Inject constructor(
             val ui = current.value?.takeIf { it.id == id && ready } ?: return@launch
             AppLog.i("Calls", "Media ${state.name} on ${networkLabel()}")
             when (state) {
-                ConnectionState.CONNECTED -> current.value = ui.progress(CallPhase.Connected, SystemClock.elapsedRealtime())
+                ConnectionState.CONNECTED -> {
+                    current.value = ui.progress(CallPhase.Connected, SystemClock.elapsedRealtime())
+                    // A hold that began while connecting, and a mute across a reconnect, still apply.
+                    if (ui.silent) guarded(generation, "Keeping call silent") { withContext(worker) { engine?.mute(true) } }
+                }
                 ConnectionState.CONNECTING -> current.value = ui.progress(CallPhase.Connecting)
                 else -> end(R.string.call_failed)
             }
@@ -315,6 +359,16 @@ class Calls @Inject constructor(
     fun minimize(value: Boolean) {
         val ui = current.value ?: return
         current.value = ui.minimize(value)
+    }
+
+    /** A mobile-network call took the phone's audio, or gave it back. Nothing is sent meanwhile. */
+    fun held(token: Int, value: Boolean) {
+        val ui = current.value ?: return
+        if (!activeToken(token) || ui.held == value) return
+        val updated = ui.hold(value)
+        current.value = updated
+        AppLog.i("Calls", if (value) "On hold for a phone call" else "Back from a phone call")
+        if (ready) guarded(generation, "Holding call") { withContext(worker) { engine?.mute(updated.silent) } }
     }
 
     fun headsetChanged(token: Int, present: Boolean) {
@@ -351,7 +405,7 @@ class Calls @Inject constructor(
                 withContext(worker) {
                     if (sending) {
                         engine?.capture(false, ui.front)
-                        if (ui.muted) engine?.mute(true)
+                        if (ui.silent) engine?.mute(true)
                     } else engine?.stopPreview()
                 }
             }
@@ -372,7 +426,7 @@ class Calls @Inject constructor(
     }
 
     fun controls(next: CallUi) {
-        val ui = current.value?.takeIf { it.phase == CallPhase.Connected && it.id == next.id } ?: return
+        val ui = current.value?.takeIf { it.inCall && it.id == next.id } ?: return
         if (next.camera && !ui.withVideo) return
         val updated = ui.copy(
             muted = next.muted, speaker = next.speaker, camera = next.camera,
@@ -386,7 +440,7 @@ class Calls @Inject constructor(
             withContext(worker) {
                 val media = checkNotNull(engine)
                 if (ui.camera != next.camera) media.capture(next.camera, ui.front)
-                if (ui.muted != next.muted || next.muted) media.mute(next.muted)
+                if (ui.muted != next.muted || updated.silent) media.mute(updated.silent)
             }
         }
     }
@@ -459,6 +513,12 @@ class Calls @Inject constructor(
         }
     }
 }
+
+/** How long an unanswered call rings before it counts as missed. */
+private const val RING_LIMIT_MS = 75_000L
+
+/** How long an answered call may take to connect. */
+private const val SETUP_LIMIT_MS = 45_000L
 
 // One retry of an undelivered signaling update. Never create or accept another call.
 internal suspend fun TelegramClient.sendCallSignal(id: Int, bytes: ByteArray, active: () -> Boolean) {

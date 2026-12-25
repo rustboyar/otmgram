@@ -389,7 +389,11 @@ class ChatSession internal constructor(
         }
     }
 
+    /** The chat's first message: the one just newer than the lowest id there can be. */
+    suspend fun oldestMessage(): TdApi.Message? = td.send(TdApi.GetChatHistory(chatId, 1, -1, 1, false)).messages.firstOrNull()
+
     /** TDLib may return a short page even when it has more matches. Follow its cursor. */
+
     suspend fun search(query: String, userId: Long? = null, filter: TdApi.SearchMessagesFilter? = null, from: Long = 0): TdApi.FoundChatMessages =
         td.send(TdApi.SearchChatMessages(chatId, null, query, userId?.let { TdApi.MessageSenderUser(it) }, from, 0, SEARCH_LIMIT, filter))
 

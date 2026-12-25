@@ -150,6 +150,7 @@ fun ChatScreen(
     val search = viewModel.search
     val searching = search.isOpen
     var bookmarksOpen by rememberSaveable { mutableStateOf(false) }
+    val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val clipboard = LocalClipboard.current
     val title = header?.title.orEmpty()
 
@@ -328,7 +329,7 @@ fun ChatScreen(
 
     Box(modifier.fillMaxSize().paper()) {
         // While composing, ComposerPanels handles the keyboard and navigation insets.
-        val insets = if (selecting || searching || recording != null) Modifier.imePadding().navigationBarsPadding() else Modifier
+        val insets = if (selecting || searching || hasVoice) Modifier.imePadding().navigationBarsPadding() else Modifier
         Column(Modifier.fillMaxSize().then(insets)) {
             val barMode = when {
                 selecting -> BarMode.Selecting
@@ -361,7 +362,7 @@ fun ChatScreen(
                         actions = {
                             val user = header?.profile?.userId ?: 0L
                             if (user > 0) dev.otmgram.ui.CallButton(user, title)
-                            IconBtn(OtmIcons.Bookmark, stringResource(R.string.bookmarks), { bookmarksOpen = true }, tag = "bookmarks")
+                            IconBtn(OtmIcons.Bookmarks, stringResource(R.string.bookmarks), { bookmarksOpen = true }, tag = "bookmarks")
                             IconBtn(OtmIcons.Search, stringResource(R.string.search_chat), search::open, tag = "search")
                         },
                     )
@@ -434,6 +435,7 @@ fun ChatScreen(
                                         onPlayVoice = remember(message.id) { viewModel.voiceActions(message) },
                                         onVideoNoteSound = { viewModel.markContentOpened(message) },
                                         onOpenSender = { onOpenProfile(ProfileRoute(userId = it)) },
+                                        bookmarked = message.id in bookmarks,
                                         onOpenReply = viewModel::jumpTo,
                                         onOpenLink = { onOpenEmbed(it.url) },
                                         highlight = if (searching && message.id in resultIds) {
@@ -618,7 +620,7 @@ fun ChatScreen(
                 onSend = viewModel::sendSharedText, onChangeChat = onBack,
             )
             outgoing.files.isEmpty() && outgoing.draft == null -> ShareProgress(
-                viewModel.copyingItem, share.items.size, viewModel.shareFailed,
+                viewModel.copyingItem, share.items.size, viewModel.shareFailure,
                 onRetry = { viewModel.reviewShare(share) }, onChangeChat = onBack,
             )
         }
@@ -669,7 +671,7 @@ fun ChatScreen(
             onSave = { viewModel.saveToDownloads(menu.message) },
             onSelect = { viewModel.select(menu) },
             onPin = { viewModel.togglePin(menu) },
-            bookmarked = menu.message.id in viewModel.bookmarks.collectAsStateWithLifecycle().value,
+            bookmarked = menu.message.id in bookmarks,
             onBookmark = if (menu.message.status == MessageStatus.Sending || menu.message.status == MessageStatus.Failed) null else ({ viewModel.bookmark(menu.message) }),
             onDelete = { viewModel.askDelete(menu) },
             onDismiss = viewModel::closeMenu,

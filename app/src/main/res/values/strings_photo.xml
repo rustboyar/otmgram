@@ -59,7 +59,7 @@
     <string name="media_prepare_failed">Couldn’t prepare item %1$d of %2$d</string>
     <string name="media_prepare_help">Your selection is still here. Try again, replace this item or remove it from the menu.</string>
     <string name="media_send_failed">Couldn’t send media</string>
-    <string name="media_send_help">Your unsent items and edits are still here. Try sending again.</string>
+    <string name="media_send_help">Your unsent items and edits are still here.</string>
     <string name="media_review">Review</string>
     <string name="media_background">Continue in chat</string>
     <string name="media_video_badge">Video</string>

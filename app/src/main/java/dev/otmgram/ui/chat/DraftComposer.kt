@@ -12,6 +12,8 @@ import org.drinkless.tdlib.TdApi
 class AttachmentCaption(
     val text: TdApi.FormattedText,
     val replyTo: Long? = null,
+    /** Came with a share from another app, not from this chat's input bar. */
+    val shared: Boolean = false,
     private val onRestore: (includeCaption: Boolean) -> Unit = {},
 ) {
     fun restore(includeCaption: Boolean = true) = onRestore(includeCaption)

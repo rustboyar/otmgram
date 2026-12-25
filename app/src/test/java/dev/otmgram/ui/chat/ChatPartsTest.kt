@@ -4,6 +4,7 @@ import dev.otmgram.data.SendQuality
 import dev.otmgram.data.SizeEstimate
 import dev.otmgram.data.Sticker
 import dev.otmgram.data.StickerTab
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -153,7 +154,10 @@ class ChatPartsTest {
         advanceTimeBy(ChatSearch.DELAY_MS + 1)
         search.step(1)
         val day = LocalDate.of(2026, 3, 29)
-        search.jumpToDay(day) { shown += 77L }
+        search.jumpToDay(day) {
+            shown += 77L
+            null
+        }
         runCurrent()
         assertEquals(day, search.day)
         assertEquals("trip", search.query)
@@ -169,7 +173,10 @@ class ChatPartsTest {
         val shown = mutableListOf<Long>()
         val search = ChatSearch(backgroundScope, { _, _, _ -> SearchPage(listOf(result(1))) }, { shown += it }, { throw it })
         search.type("trip")
-        search.jumpToDay(LocalDate.of(2026, 10, 25)) { shown += 55L }
+        search.jumpToDay(LocalDate.of(2026, 10, 25)) {
+            shown += 55L
+            null
+        }
         advanceTimeBy(ChatSearch.DELAY_MS + 1)
         assertEquals(listOf(55L), shown)
         search.returnToMatch()
@@ -478,5 +485,94 @@ class ChatPartsTest {
         runCurrent()
         assertEquals(1, sent)
         assertTrue(queue.media.isEmpty())
+    }
+
+    @Test
+    fun `a second batch sent while the first is preparing waits its turn`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val prepared = mutableListOf<String>()
+        var sent = 0
+        val queue = OutgoingQueue<String>(
+            backgroundScope, backgroundScope, { SizeEstimate(0, 0, 0) },
+            { item, _, _, _ ->
+                if (item == "a") gate.await()
+                prepared += item
+                TdApi.InputMessageText()
+            },
+            { _, _ -> TdApi.InputMessageText() }, { items, _, _ -> sent += items.size }, { throw it },
+        )
+        queue.pickMedia(listOf("a"))
+        queue.sendMedia(AttachmentCaption(TdApi.FormattedText("one", emptyArray())), SendQuality.HD)
+        // "Continue in chat", then another pick while the first is still being prepared.
+        queue.cancelMedia()
+        queue.pickMedia(listOf("b"))
+        queue.sendMedia(AttachmentCaption(TdApi.FormattedText("two", emptyArray())), SendQuality.HD)
+        runCurrent()
+        assertTrue(queue.preparing)
+        assertEquals(emptyList<String>(), prepared)
+        assertEquals(1, queue.draft!!.preparingItem)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("a", "b"), prepared)
+        assertEquals(2, sent)
+        assertFalse(queue.preparing)
+        assertNull(queue.draft)
+    }
+
+    @Test
+    fun `a share that fails after its progress was closed is retried without the chat's draft`() = runTest {
+        val composer = DraftComposer(backgroundScope, "private draft", {}, { error("Unexpected draft update") }, { _, _, _ -> }, {})
+        var refuse = true
+        val captions = mutableListOf<String>()
+        val queue = OutgoingQueue<String>(
+            backgroundScope, backgroundScope, { SizeEstimate(0, 0, 0) },
+            { _, caption, _, _ ->
+                captions += caption.text
+                TdApi.InputMessageText()
+            },
+            { _, _ -> TdApi.InputMessageText() }, { _, _, _ -> if (refuse) error("Offline") }, {},
+            explain = { "No connection." },
+        )
+        queue.previewShare(listOf("a"), "shared", visual = true)
+        queue.sendMedia(queue.caption("shared", composer), SendQuality.HD)
+        queue.cancelMedia()
+        runCurrent()
+        // Back in the preview, as a share: its own caption, and the reason it failed.
+        assertEquals(MediaFailure(null, false, "No connection."), queue.draft!!.failure)
+        assertEquals("shared", queue.initialCaption(composer.text))
+        refuse = false
+        val retry = queue.caption("shared", composer)
+        assertTrue(retry.shared)
+        queue.sendMedia(retry, SendQuality.HD)
+        runCurrent()
+        assertEquals(listOf("shared", "shared"), captions)
+        assertEquals("private draft", composer.text)
+        assertNull(queue.draft)
+    }
+
+    @Test
+    fun `search counts all matches when Telegram says how many there are`() = runTest {
+        val search = ChatSearch(backgroundScope, { _, _, from ->
+            // Telegram names a next page after any page that isn't empty, the last one included.
+            if (from == 0L) SearchPage(listOf(result(9), result(8)), nextFrom = 8, total = 2) else SearchPage(emptyList(), total = 2)
+        }, {}, { throw it })
+        search.type("lake")
+        advanceTimeBy(ChatSearch.DELAY_MS + 1)
+        assertEquals(2, search.count)
+        assertFalse(search.hasMore)
+
+        val long = ChatSearch(backgroundScope, { _, _, from ->
+            if (from == 0L) SearchPage(listOf(result(9), result(8)), nextFrom = 8, total = 5) else SearchPage(listOf(result(7)), total = 5)
+        }, {}, { throw it })
+        long.type("lake")
+        advanceTimeBy(ChatSearch.DELAY_MS + 1)
+        assertEquals(5, long.count)
+        assertTrue(long.hasMore)
+
+        // Without a total the count is only known once the last page is in.
+        val uncounted = ChatSearch(backgroundScope, { _, _, _ -> SearchPage(listOf(result(9)), nextFrom = 4) }, {}, { throw it })
+        uncounted.type("lake")
+        advanceTimeBy(ChatSearch.DELAY_MS + 1)
+        assertNull(uncounted.count)
     }
 }

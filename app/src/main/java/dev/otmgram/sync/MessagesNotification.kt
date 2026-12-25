@@ -18,6 +18,7 @@ import androidx.core.graphics.applyCanvas
 import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.otmgram.LaunchKey
 import dev.otmgram.MainActivity
 import dev.otmgram.R
 import dev.otmgram.core.Strings
@@ -153,6 +154,7 @@ class MessagesNotification @Inject constructor(
                 chatId?.let {
                     data = "otmgram://chat/$it".toUri()
                     putExtra(MainActivity.EXTRA_OPEN_CHAT, it)
+                    LaunchKey.sign(context, this)
                 }
             },
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

@@ -27,6 +27,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.otmgram.LaunchKey
 import dev.otmgram.MainActivity
 import dev.otmgram.R
 import dev.otmgram.core.media.OutgoingFiles
@@ -184,7 +185,11 @@ class ChatNavigationTest {
         compose.runOnUiThread {
             try {
                 assertEquals("Hiking group", label())
-                instrumentation.callActivityOnNewIntent(activity, Intent(activity.intent).putExtra(MainActivity.EXTRA_OPEN_CHAT, -77L))
+                // Another app's request for a chat is not followed; the app's own, signed one is.
+                instrumentation.callActivityOnNewIntent(activity, Intent(activity.intent).putExtra(MainActivity.EXTRA_OPEN_CHAT, -78L))
+                assertNull(activity.pendingChatId)
+                val own = LaunchKey.sign(activity, Intent(activity.intent).putExtra(MainActivity.EXTRA_OPEN_CHAT, -77L))
+                instrumentation.callActivityOnNewIntent(activity, own)
                 assertEquals(-77L, activity.pendingChatId)
             } finally {
                 ConversationWidget().onDeleted(activity, intArrayOf(tile))

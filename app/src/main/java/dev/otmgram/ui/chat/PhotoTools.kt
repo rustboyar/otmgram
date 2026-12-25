@@ -172,7 +172,6 @@ private fun TextControls(session: EditSession) {
     fun update(next: PhotoLabel) = session.change(session.value.copy(label = next))
     fun preview(next: PhotoLabel) = session.changeContinuously(session.value.copy(label = next.takeIf { it.text.isNotBlank() }))
     var sizing by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf(false) }
     if (session.typing) {
         val focus = remember { FocusRequester() }
         val manager = LocalFocusManager.current
@@ -196,10 +195,11 @@ private fun TextControls(session: EditSession) {
                 )
                 TextAction(stringResource(R.string.media_style), ::finish, Modifier.testTag("placeText"), enabled = current != null)
             }
-            MediaNote(stringResource(R.string.media_text_hint))
+            // Where it goes only matters once there's something to place.
+            if (current != null) MediaNote(stringResource(R.string.media_text_hint))
         }
-        // Opening the tool alone leaves the photo in place. Editing an existing label requests the keyboard.
-        LaunchedEffect(Unit) { if (editing) focus.requestFocus() }
+        // The tool is for typing: the keyboard comes with it, for a new label as for an existing one.
+        LaunchedEffect(Unit) { focus.requestFocus() }
         return
     }
     if (current != null) {
@@ -226,7 +226,7 @@ private fun TextControls(session: EditSession) {
         Palette(label.color) { update(label.copy(color = it)) }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        MediaTool(OtmIcons.Text, stringResource(R.string.media_text_edit), { editing = true; session.typing = true })
+        MediaTool(OtmIcons.Text, stringResource(R.string.media_text_edit), { session.typing = true })
         MediaTool(OtmIcons.TextSize, stringResource(R.string.media_text_size), { sizing = !sizing }, enabled = current != null, active = sizing)
         History(session)
         MediaTool(OtmIcons.Trash, stringResource(R.string.media_remove), { session.change(value.copy(label = null)) }, enabled = current != null)

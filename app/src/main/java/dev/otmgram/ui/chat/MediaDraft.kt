@@ -13,7 +13,7 @@ internal enum class MediaPage { Gallery, Preview, Album }
 internal enum class PhotoTool { Crop, Draw, Text, Film }
 
 /** A failure during preparation identifies the affected item. A send failure applies to the batch. */
-internal data class MediaFailure(val item: Int?, val asFiles: Boolean)
+internal data class MediaFailure(val item: Int?, val asFiles: Boolean, val reason: String? = null)
 
 /** Tool changes stay separate until Apply. The history holds edits, never bitmaps. */
 internal class EditSession(val tool: PhotoTool, val original: PhotoEdits) {
@@ -122,13 +122,13 @@ internal class MediaDraft<T : Any>(
     }
 
     /** Reopen a failed send without offering to resend accepted items or their caption. */
-    fun retryUnsent(accepted: Set<Int>, originalCaption: String, failedItem: T?, asFiles: Boolean) {
+    fun retryUnsent(accepted: Set<Int>, originalCaption: String, failedItem: T?, asFiles: Boolean, reason: String? = null) {
         caption = if (0 in accepted) "" else caption ?: originalCaption
         if (accepted.isNotEmpty()) removed = null
         update(items.filterIndexed { index, _ -> index !in accepted }, failedItem ?: active)
         if (page == MediaPage.Gallery) returnToGallery = true
         page = MediaPage.Preview
-        failure = MediaFailure(if (failedItem == null) null else index + 1, asFiles)
+        failure = MediaFailure(if (failedItem == null) null else index + 1, asFiles, reason)
     }
 
     fun markUnavailable(item: T, failed: Boolean) {

@@ -11,6 +11,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.drinkless.tdlib.TdApi
 
 /**
@@ -28,6 +30,8 @@ class OutgoingQueue<T : Any>(
     private val prepareFile: suspend (item: T, caption: TdApi.FormattedText) -> TdApi.InputMessageContent,
     private val send: suspend (List<TdApi.InputMessageContent>, replyTo: Long?, accepted: (Int) -> Unit) -> Unit,
     private val onError: (Exception) -> Unit,
+    /** What went wrong in the app's words, when it's a failure the app can name. */
+    private val explain: (Exception) -> String? = { null },
 ) {
     /** Photos and videos waiting for a caption. */
     internal var draft by mutableStateOf<MediaDraft<T>?>(null)
@@ -46,6 +50,10 @@ class OutgoingQueue<T : Any>(
     /** True while picked media is being compressed for sending. */
     var preparing by mutableStateOf(false)
         private set
+
+    /** Batches go out in the order they were sent: a second one waits for the first. */
+    private val turn = Mutex()
+    private var inFlight = 0
 
     var preparingItem by mutableIntStateOf(0)
         private set
@@ -68,7 +76,7 @@ class OutgoingQueue<T : Any>(
 
     /** Shared captions never consume a chat's existing text or reply, even after a retry. */
     fun caption(value: String, composer: DraftComposer): AttachmentCaption =
-        if (sharedText != null) AttachmentCaption(TdApi.FormattedText(value, emptyArray())) else composer.takeCaption(value)
+        if (sharedText != null) AttachmentCaption(TdApi.FormattedText(value, emptyArray()), shared = true) else composer.takeCaption(value)
 
     fun openGallery() {
         draft = MediaDraft(onItemsChanged = ::estimateSelection)
@@ -99,23 +107,29 @@ class OutgoingQueue<T : Any>(
     fun sendMedia(caption: AttachmentCaption, quality: SendQuality, asFiles: Boolean = false) {
         val selection = draft ?: return
         val items = selection.items
-        if (items.isEmpty() || preparing) return
+        if (items.isEmpty() || selection.preparingItem != null) return
         val edits = selection.edits
         if (selection.caption == null) selection.caption = caption.text.text
         selection.quality = quality
         selection.failure = null
         selection.preparingItem = 1
-        preparingItem = 1
-        itemCount = items.size
+        if (inFlight++ == 0) {
+            preparingItem = 1
+            itemCount = items.size
+        }
         preparing = true
         sendScope.launch {
             try {
-                sendItems(items, caption, selection, asFiles) { item, text ->
-                    if (asFiles) prepareFile(item, text) else checkNotNull(prepareMedia(item, text, quality, edits[item] ?: PhotoEdits.None))
+                turn.withLock {
+                    preparingItem = 1
+                    itemCount = items.size
+                    sendItems(items, caption, selection, asFiles) { item, text ->
+                        if (asFiles) prepareFile(item, text) else checkNotNull(prepareMedia(item, text, quality, edits[item] ?: PhotoEdits.None))
+                    }
                 }
             } finally {
                 selection.preparingItem = null
-                preparing = false
+                if (--inFlight == 0) preparing = false
             }
         }
     }
@@ -136,12 +150,14 @@ class OutgoingQueue<T : Any>(
         prepare: suspend (T, TdApi.FormattedText) -> TdApi.InputMessageContent,
     ) {
         val accepted = mutableSetOf<Int>()
-        guarded(onFailure = {
+        guarded(onFailure = { error ->
             caption.restore(includeCaption = 0 !in accepted)
             if (selection != null && (draft == null || draft === selection) && files.isEmpty()) {
                 draft = selection
                 val failedItem = selection.preparingItem?.let { items.getOrNull(it - 1) }
-                selection.retryUnsent(accepted, caption.text.text, failedItem, asFiles)
+                selection.retryUnsent(accepted, caption.text.text, failedItem, asFiles, explain(error))
+                // Closing the progress sheet forgot this was a share: its retry must still leave the chat's draft alone.
+                if (caption.shared) sharedText = selection.caption.orEmpty()
             } else if (sharedFiles && draft == null && files.isEmpty()) {
                 sharedText = if (0 in accepted) "" else caption.text.text
                 files = items.filterIndexed { index, _ -> index !in accepted }
@@ -170,13 +186,13 @@ class OutgoingQueue<T : Any>(
         files = emptyList()
     }
 
-    private suspend fun guarded(onFailure: () -> Unit = {}, block: suspend () -> Unit) {
+    private suspend fun guarded(onFailure: (Exception) -> Unit = {}, block: suspend () -> Unit) {
         try {
             block()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            onFailure()
+            onFailure(e)
             onError(e)
         }
     }

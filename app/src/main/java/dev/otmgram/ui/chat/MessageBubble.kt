@@ -145,6 +145,8 @@ fun MessageBubble(
     onCancelAlbumItem: (messageId: Long) -> Unit = {},
     /** A tap on a group sender's picture, with their user id. */
     onOpenSender: (userId: Long) -> Unit = {},
+    /** Kept in this chat's bookmarks: marked beside the time. */
+    bookmarked: Boolean = false,
 ) {
     // Resolve the position only on tap, without observing the list as it scrolls.
     var bubbleLayout by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -247,6 +249,7 @@ fun MessageBubble(
                     album = album,
                     onOpenAlbumItem = if (selecting) ({ onToggleSelected() }) else onOpenAlbumItem,
                     onCancelAlbumItem = onCancelAlbumItem.takeIf { !selecting },
+                    bookmarked = bookmarked,
                 )
                 // Intercept hits above all media controls, links and chips. Dragging still scrolls the list.
                 if (selecting) {
@@ -293,6 +296,7 @@ private fun Bubble(
     album: List<MessageItem>,
     onOpenAlbumItem: (Long) -> Unit,
     onCancelAlbumItem: ((Long) -> Unit)?,
+    bookmarked: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val outgoing = message.isOutgoing
@@ -443,13 +447,13 @@ private fun Bubble(
                 message.reactions.forEach { chip -> Reaction(chip, outgoing, pulse, onClick = { onReactionClick(chip) }) }
             }
         }
-        TimeLine(message, bare, textPadding.align(Alignment.End))
+        TimeLine(message, bare, textPadding.align(Alignment.End), bookmarked)
     }
 }
 
 /** "edited 20:31" and the delivery mark; on stickers and circles, on a small paper chip. */
 @Composable
-private fun TimeLine(message: MessageItem, onChip: Boolean, modifier: Modifier = Modifier) {
+private fun TimeLine(message: MessageItem, onChip: Boolean, modifier: Modifier = Modifier, bookmarked: Boolean = false) {
     Row(
         modifier = modifier
             .padding(top = if (onChip) 4.dp else 0.dp)
@@ -457,6 +461,7 @@ private fun TimeLine(message: MessageItem, onChip: Boolean, modifier: Modifier =
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        if (bookmarked) Icon(OtmIcons.BookmarkFilled, stringResource(R.string.bookmarked), Modifier.size(11.dp).testTag("bookmarked"), tint = Otm.Slate)
         Text(
             listOfNotNull(stringResource(R.string.edited).takeIf { message.isEdited }, formatTime(message.date, clock = LocalClockFormat.current)).joinToString(" "),
             style = OtmType.Time,

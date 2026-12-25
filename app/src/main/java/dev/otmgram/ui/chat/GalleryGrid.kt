@@ -201,7 +201,9 @@ private fun GalleryTile(asset: GalleryAsset, index: Int, draft: MediaDraft<Uri>)
                 contentAlignment = Alignment.TopEnd,
             ) {
                 Box(
-                    Modifier.size(25.dp).background(if (order > 0) Otm.Slate else Color.Black.copy(.23f), CircleShape)
+                    // A dark rim outside the white one: on a pale photo the white ring alone disappears.
+                    Modifier.size(27.dp).border(1.dp, Otm.Shade.copy(alpha = .45f), CircleShape).padding(1.dp)
+                        .background(if (order > 0) Otm.Slate else Otm.Shade.copy(alpha = .38f), CircleShape)
                         .border(1.5.dp, Color.White, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {

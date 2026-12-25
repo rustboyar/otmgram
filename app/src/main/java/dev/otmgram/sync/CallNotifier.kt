@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.otmgram.CallActivity
 import dev.otmgram.MainActivity
 import dev.otmgram.R
 import dev.otmgram.core.Strings
@@ -113,6 +114,8 @@ class CallNotifier @Inject constructor(
             // Telegram gives up on an unanswered call after about a minute; this in case nothing says so.
             .setTimeoutAfter(RING_MAX_MS)
             .setContentIntent(open)
+            // On a locked phone the call screen itself comes up, as for any phone call.
+            .setFullScreenIntent(lockScreenCall(context), true)
             .addAction(0, strings.get(R.string.call_decline), decline)
         builder.addAction(0, strings.get(R.string.call_show), open)
         // Rings on, like a phone, until the call stops ringing.
@@ -190,6 +193,12 @@ class CallNotifier @Inject constructor(
         const val RING_MAX_MS = 90_000L
     }
 }
+
+internal fun lockScreenCall(context: Context): PendingIntent = PendingIntent.getActivity(
+    context, 1,
+    Intent(context, CallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
+    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+)
 
 internal fun openCall(context: Context): PendingIntent = PendingIntent.getActivity(
     context, 0,

@@ -33,6 +33,12 @@ internal class CallAudioRoute(
         refresh()
     }
 
+    /** Another owner of the phone's audio may have changed the route: set it again. */
+    fun reapply() {
+        applied = null
+        refresh()
+    }
+
     private fun refresh() {
         val ui = current
         if (ui == null) {

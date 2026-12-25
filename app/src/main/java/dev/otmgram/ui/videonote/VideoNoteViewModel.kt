@@ -11,6 +11,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.otmgram.R
 import dev.otmgram.core.Strings
 import dev.otmgram.core.launchLogged
+import dev.otmgram.core.log.AppLog
 import dev.otmgram.core.media.MediaTranscoder
 import dev.otmgram.core.media.OutgoingFiles
 import dev.otmgram.core.td.TelegramClient
@@ -86,7 +87,8 @@ class VideoNoteViewModel @Inject constructor(
         recording.delete()
     }
 
-    fun discard(recording: File) {
+    fun discard(recording: File, cause: Int) {
+        AppLog.w(TAG, "Video circle recording failed: recorder error $cause")
         recording.delete()
         error = strings.get(R.string.video_note_record_failed)
     }

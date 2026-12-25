@@ -2,6 +2,7 @@ package dev.otmgram
 
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
@@ -23,6 +24,8 @@ import dev.otmgram.ui.LocalCalls
 import dev.otmgram.ui.chat.LocalStickers
 import dev.otmgram.ui.format.LocalClockFormat
 import dev.otmgram.ui.incomingShare
+import dev.otmgram.ui.isReplayed
+import dev.otmgram.ui.isShare
 import dev.otmgram.ui.media.LocalFileRepository
 import dev.otmgram.ui.theme.AppAppearance
 import dev.otmgram.ui.theme.setThemedContent
@@ -53,12 +56,15 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == ACTION_CALL) calls.minimize(false)
-        val chatId = intent.getLongExtra(EXTRA_OPEN_CHAT, 0)
+        val chatId = requestedChat(intent)
         if (chatId != 0L) {
             setIntent(intent)
             pendingChatId = chatId
         }
     }
+
+    /** The chat an intent asks for, if the app itself built it; another app's request is not followed. */
+    private fun requestedChat(intent: Intent): Long = if (LaunchKey.signed(this, intent)) intent.getLongExtra(EXTRA_OPEN_CHAT, 0) else 0L
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putLong(EXTRA_OPEN_CHAT, pendingChatId ?: 0L)
@@ -68,9 +74,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (intent.action == ACTION_CALL) calls.minimize(false)
-        val share = incomingShare(intent)
+        // Restoring after the process was stopped keeps the share; a fresh start from Recents must not offer it again.
+        val replayed = savedInstanceState == null && intent.isReplayed()
+        val share = if (replayed) null else incomingShare(intent)
+        // Say so once, rather than opening the chat list as if nothing had been shared.
+        if (share == null && intent.isShare() && !replayed && savedInstanceState == null) {
+            Toast.makeText(this, R.string.share_rejected, Toast.LENGTH_LONG).show()
+        }
         if (share == null) {
-            val chatId = savedInstanceState?.getLong(EXTRA_OPEN_CHAT) ?: intent.getLongExtra(EXTRA_OPEN_CHAT, 0)
+            val chatId = savedInstanceState?.getLong(EXTRA_OPEN_CHAT) ?: requestedChat(intent)
             pendingChatId = chatId.takeIf { it != 0L }
         }
         setThemedContent(appearance) {
@@ -92,7 +104,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_CALL = "dev.otmgram.CALL"
 
-        /** A chat to open at start, by id. */
+        /** A chat to open at start, by id. Followed only on an intent signed with [LaunchKey]. */
         const val EXTRA_OPEN_CHAT = "dev.otmgram.extra.OPEN_CHAT"
     }
 }

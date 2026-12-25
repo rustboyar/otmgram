@@ -13,7 +13,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-data class SearchPage(val matches: List<SearchResult>, val nextFrom: Long = 0)
+/** [total] is how many messages match in all, or -1 when the source can't say. */
+data class SearchPage(val matches: List<SearchResult>, val nextFrom: Long = 0, val total: Int = -1)
 
 /** Matches are always numbered from the newest so loading another page keeps positions stable. */
 class ChatSearch(
@@ -35,7 +36,11 @@ class ChatSearch(
     var loadingMore by mutableStateOf(false)
         private set
     private var nextFrom by mutableLongStateOf(0L)
+    private var total by mutableIntStateOf(-1)
     val hasMore: Boolean get() = nextFrom != 0L
+
+    /** All matches when the source counted them; otherwise null while older pages may still follow. */
+    val count: Int? get() = results?.size?.let { loaded -> if (total >= 0) maxOf(total, loaded) else loaded.takeUnless { hasMore } }
     val isOpen: Boolean get() = query != null
 
     private var request: Job? = null
@@ -66,6 +71,7 @@ class ChatSearch(
         resetDay()
         index = 0
         nextFrom = 0
+        total = -1
         loadingMore = false
         results = null
         if (!query.isNullOrBlank() || filter != SearchFilter()) loadPage()
@@ -83,15 +89,27 @@ class ChatSearch(
                 val known = existing.orEmpty().mapTo(mutableSetOf()) { it.messageId }
                 val cursors = mutableSetOf<Long>()
                 var cursor = start
-                var additions: List<SearchResult>
-                do {
+                var additions = emptyList<SearchResult>()
+                var counted: Int
+                var verified = false
+                while (true) {
                     cursors += cursor
                     val page = search(text, criteria, cursor)
                     ensureActive()
-                    additions = page.matches.filter { known.add(it.messageId) }
+                    additions = additions + page.matches.filter { known.add(it.messageId) }
+                    counted = page.total
                     cursor = page.nextFrom.takeUnless { it in cursors } ?: 0L
-                } while (additions.isEmpty() && cursor != 0L)
+                    if (cursor == 0L) break
+                    // A page of nothing new may still have matches behind it.
+                    if (additions.isEmpty()) continue
+                    // Telegram names a next page after any that isn't empty. When its count says these
+                    // were the last, look once: the count is approximate, and the arrow must not offer
+                    // a page that isn't there.
+                    if (counted !in 0..known.size || verified) break
+                    verified = true
+                }
                 nextFrom = cursor
+                total = counted
                 results = existing.orEmpty() + additions
                 if (additions.isNotEmpty()) {
                     index = existing.orEmpty().size
@@ -107,14 +125,17 @@ class ChatSearch(
         }
     }
 
-    /** A calendar jump leaves the query, filters and position ready to return to. */
-    fun jumpToDay(date: LocalDate, jump: suspend () -> Unit) {
+    /**
+     * A calendar jump leaves the query, filters and position ready to return to. [jump] says
+     * which day it landed on when [date] itself has no messages, and that day is shown instead.
+     */
+    fun jumpToDay(date: LocalDate, jump: suspend () -> LocalDate?) {
         dateRequest?.cancel()
         val previous = day
         day = date
         dateRequest = scope.launch {
             try {
-                jump()
+                jump()?.let { day = it }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

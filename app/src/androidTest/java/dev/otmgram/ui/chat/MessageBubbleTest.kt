@@ -132,6 +132,35 @@ class MessageBubbleTest {
     }
 
     @Test
+    fun hiddenPollTextIsShownByOneActionWithoutVoting() {
+        val rows = listOf(Choice(1, "••••", false, plain = "Como"), Choice(0, "Garda", false, pending = true))
+        var sent: Set<Int>? = null
+        compose.setContent {
+            OtmgramTheme { ChoicePanel(Choices(rows, enabled = false, restriction = dev.otmgram.R.string.poll_pending), false) { sent = it } }
+        }
+        compose.onNodeWithText("Como").assertDoesNotExist()
+        // The vote on its way is already marked as yours.
+        compose.onNodeWithText("Garda").assertIsSelected()
+        compose.onNodeWithTag("showHidden").performClick()
+        compose.onNodeWithText("Como").assertIsDisplayed()
+        compose.onNodeWithTag("showHidden").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(null, sent) }
+    }
+
+    @Test
+    fun aBookmarkedMessageIsMarkedBesideItsTime() {
+        compose.setContent {
+            OtmgramTheme {
+                MessageBubble(
+                    item(text = "Keep this"), audio = { null }, onClick = {}, onLongClick = {}, onReactionClick = {}, onOpenMedia = {},
+                    onPlayVoice = VoiceActions.None, onVideoNoteSound = {}, bookmarked = true,
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Bookmarked", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
     fun resultsKeepTheVoteAccessibleAfterClosing() {
         val rows = listOf(Choice(1, "Lake", true, 75), Choice(0, "Forest", false, 25))
         compose.setContent {

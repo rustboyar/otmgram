@@ -8,9 +8,11 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.otmgram.R
 import dev.otmgram.core.Strings
+import dev.otmgram.core.log.AppLog
 import dev.otmgram.core.userMessage
 import dev.otmgram.data.AuthRepository
 import dev.otmgram.data.AuthState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -51,7 +53,11 @@ class AuthViewModel @Inject constructor(
             error = null
             try {
                 block()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                // Telegram's reason is a code, never the number or the code typed.
+                AppLog.w(TAG, "Sign-in step failed", e)
                 error = e.userMessage(strings, R.string.error_sign_in)
             } finally {
                 busy = false
@@ -59,3 +65,5 @@ class AuthViewModel @Inject constructor(
         }
     }
 }
+
+private const val TAG = "AuthViewModel"

@@ -20,8 +20,10 @@ class UserMessageTest {
             telegram(400, "PASSWORD_HASH_INVALID") to R.string.error_password,
             telegram(400, "MESSAGE_EDIT_TIME_EXPIRED") to R.string.error_edit_expired,
             telegram(400, "CHAT_WRITE_FORBIDDEN") to R.string.error_chat_read_only,
-            telegram(400, "FLOOD_WAIT_42") to R.string.error_rate_limit,
-            telegram(429, "Too Many Requests: retry after 10") to R.string.error_rate_limit,
+            telegram(429, "Too Many Requests") to R.string.error_rate_limit,
+            telegram(400, "CHAT_SEND_PHOTOS_FORBIDDEN") to R.string.error_chat_no_rights,
+            telegram(400, "Not enough rights to send videos to the chat") to R.string.error_chat_no_rights,
+            telegram(400, "File is too big") to R.string.error_file_size,
             telegram(503, "internal server detail") to R.string.error_service_unavailable,
             SocketTimeoutException("host:123") to R.string.error_connection,
             FileNotFoundException("/private/chat/file") to R.string.error_file_missing,
@@ -29,6 +31,19 @@ class UserMessageTest {
         )) {
             assertEquals(TestStrings.get(resource), exception.userMessage(TestStrings))
         }
+    }
+
+    @Test
+    fun `a rate limit says how long to wait`() {
+        assertEquals(TestStrings.plural(R.plurals.error_rate_limit_seconds, 42, 42), telegram(400, "FLOOD_WAIT_42").userMessage(TestStrings))
+        assertEquals(TestStrings.plural(R.plurals.error_rate_limit_seconds, 10, 10), telegram(429, "Too Many Requests: retry after 10").userMessage(TestStrings))
+        assertEquals(TestStrings.plural(R.plurals.error_rate_limit_minutes, 5, 5), telegram(420, "SLOWMODE_WAIT_290").userMessage(TestStrings))
+    }
+
+    @Test
+    fun `only recognised failures have words of their own`() {
+        assertEquals(null, telegram(400, "UNKNOWN_SERVER_CODE").knownMessage(TestStrings))
+        assertEquals(TestStrings.get(R.string.error_connection), SocketTimeoutException("host:123").knownMessage(TestStrings))
     }
 
     @Test

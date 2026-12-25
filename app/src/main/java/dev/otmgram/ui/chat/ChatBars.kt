@@ -134,7 +134,7 @@ internal fun FindStepper(search: ChatSearch) {
                         results == null || search.loadingMore -> stringResource(R.string.search_searching)
                         results.isEmpty() && search.filter.kind == SearchKind.Bookmarks && search.query.isNullOrBlank() && search.filter.sender == null -> stringResource(R.string.bookmarks_empty)
                         results.isEmpty() -> stringResource(R.string.search_none)
-                        else -> stringResource(if (search.hasMore) R.string.search_position_more else R.string.search_position, index + 1, results.size)
+                        else -> search.count?.let { stringResource(R.string.search_position, index + 1, it) } ?: stringResource(R.string.search_position_more, index + 1, results.size)
                     },
                     style = OtmType.Body.copy(fontWeight = FontWeight.SemiBold),
                     color = Otm.Ink,
@@ -250,6 +250,7 @@ internal fun InputBar(
                 value = text,
                 onValueChange = onTextChange,
                 placeholder = if (chatTitle.isEmpty()) stringResource(R.string.composer_message) else stringResource(R.string.composer_write_to, chatTitle),
+                shortPlaceholder = stringResource(R.string.composer_message),
                 maxLines = 5,
                 bordered = true,
                 keyboardOptions = ProseKeyboard,
@@ -375,7 +376,8 @@ private const val LIVE_BARS = 24
 @Composable
 internal fun RecordingPreview(seconds: Int, playing: Boolean, onListen: () -> Unit, onCancel: () -> Unit, onSend: () -> Unit) {
     BottomBar {
-        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The same frame as the recording bar, so its buttons don't move when recording stops.
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp).testTag("recordingPreview"), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(OtmIcons.Trash, stringResource(R.string.voice_discard), onCancel, tint = Otm.Error)
             Row(
                 Modifier.weight(1f),

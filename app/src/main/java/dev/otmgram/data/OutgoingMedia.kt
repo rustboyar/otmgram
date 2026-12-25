@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.storage.StorageManager
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.annotation.OptIn
@@ -27,6 +28,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 import java.io.File
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.max
@@ -57,6 +59,12 @@ private val SendQuality.target: Target?
 
 private const val SMALL_JPEG_BYTES_PER_PIXEL = 0.23
 
+/** A shared item no Telegram account can upload. Copying it would only fill the phone. */
+class ShareTooLarge : IOException("A shared item is over the upload limit")
+
+/** The shared items need more room than the phone has free. */
+class NoRoomForShare : IOException("Not enough free space to copy the shared items")
+
 /** Turns picked or recorded media into message content TDLib can send. */
 @Singleton
 class OutgoingMedia @Inject constructor(
@@ -75,6 +83,10 @@ class OutgoingMedia @Inject constructor(
         try {
             withContext(Dispatchers.IO) {
                 val visual = allVisual(items)
+                // Providers that report sizes let a hopeless copy be refused before it fills the cache.
+                val sizes = items.map { runCatching { fileSize(it) }.getOrDefault(0L) }
+                if (sizes.any { it > MAX_UPLOAD_BYTES }) throw ShareTooLarge()
+                if (sizes.sum() + SPACE_MARGIN_BYTES > freeSpace()) throw NoRoomForShare()
                 for ((index, item) in items.withIndex()) {
                     currentCoroutineContext().ensureActive()
                     withContext(Dispatchers.Main.immediate) { progress(index + 1) }
@@ -88,10 +100,15 @@ class OutgoingMedia @Inject constructor(
                         requireNotNull(input)
                         target.outputStream().use { output ->
                             val buffer = ByteArray(64 * 1024)
+                            var copied = 0L
                             while (true) {
                                 currentCoroutineContext().ensureActive()
                                 val count = input.read(buffer)
                                 if (count < 0) break
+                                copied += count
+                                // A provider that gave no size is held to the same limits as it streams.
+                                if (copied > MAX_UPLOAD_BYTES) throw ShareTooLarge()
+                                if (sizes[index] <= 0L && copied % SPACE_CHECK_BYTES < count && freeSpace() < SPACE_MARGIN_BYTES) throw NoRoomForShare()
                                 output.write(buffer, 0, count)
                             }
                         }
@@ -107,12 +124,29 @@ class OutgoingMedia @Inject constructor(
         return staged
     }
 
+    /** What Android can make room for, cached data it may clear included; unknown counts as enough. */
+    private fun freeSpace(): Long {
+        val storage = context.getSystemService(StorageManager::class.java)
+        return runCatching { storage.getAllocatableBytes(storage.getUuidForPath(context.cacheDir)) }.getOrDefault(Long.MAX_VALUE)
+    }
+
     internal fun discardShare(created: Collection<File>) {
         created.forEach { file ->
             file.delete()
             file.parentFile?.delete()
         }
     }
+
+    /** The files Telegram uploads [contents] from. A staged copy among them must outlive the send. */
+    internal fun localPaths(contents: List<TdApi.InputMessageContent>): Set<String> = contents.mapNotNullTo(mutableSetOf()) { it.localPath() }
+
+    private fun TdApi.InputMessageContent.localPath(): String? = when (this) {
+        is TdApi.InputMessagePhoto -> photo
+        is TdApi.InputMessageVideo -> video
+        is TdApi.InputMessageAnimation -> animation
+        is TdApi.InputMessageDocument -> document
+        else -> null
+    }.let { (it as? TdApi.InputFileLocal)?.path }
 
     /** Unknown or mixed attachments are preserved as files. Query remote providers off the UI thread. */
     suspend fun allVisual(items: List<Uri>) = withContext(Dispatchers.IO) {
@@ -286,7 +320,11 @@ class OutgoingMedia @Inject constructor(
 
     /** An untouched original bypasses this path. All tools operate on a private bitmap. */
     private fun editedPhoto(file: File, edits: PhotoEdits, side: Int, deleteSource: Boolean): File {
-        val full = FilmLook.decode(ImageDecoder.createSource(file), FilmLook.MAX_SIDE)
+        // A crop keeps part of the photo: decode enough of the original for that part to fill [side].
+        // A film is developed at the size its preview was, so the two match.
+        val kept = maxOf(edits.crop.width, edits.crop.height).coerceIn(0.1f, 1f)
+        val decodeSide = if (edits.film != null) FilmLook.MAX_SIDE else (side / kept).roundToInt().coerceIn(FilmLook.MAX_SIDE, CROP_DECODE_SIDE)
+        val full = FilmLook.decode(ImageDecoder.createSource(file), decodeSide)
         val output = files.newFile("jpg")
         try {
             edits.film?.let { stock -> FilmLook.mask(full).use { FilmLook.develop(it, full, stock) } }
@@ -371,6 +409,16 @@ class OutgoingMedia @Inject constructor(
 
     private companion object {
         const val TAG = "OutgoingMedia"
+
+        /** Telegram's largest upload, for Premium accounts; others are refused at 2 GB when sending. */
+        const val MAX_UPLOAD_BYTES = 4_000L * 1024 * 1024
+
+        /** Room left for the app and for compressing what was copied. */
+        const val SPACE_MARGIN_BYTES = 64L * 1024 * 1024
+        const val SPACE_CHECK_BYTES = 16L * 1024 * 1024
+
+        /** The most of an original a crop is cut from: about 50 MB decoded. */
+        const val CROP_DECODE_SIDE = 4096
         const val JPEG_QUALITY = 87
 
         /** Telegram's limit for thumbnails. */

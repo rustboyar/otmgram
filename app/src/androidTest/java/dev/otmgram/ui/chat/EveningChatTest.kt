@@ -174,7 +174,12 @@ class EveningChatTest {
             }
             OtmgramTheme {
                 Column(Modifier.fillMaxSize().background(Otm.Paper).safeDrawingPadding()) {
-                    SearchControls(search, true, { day -> search.jumpToDay(day) { shown += 77L } }, { emptyList() })
+                    SearchControls(search, true, { day ->
+                        search.jumpToDay(day) {
+                            shown += 77L
+                            null
+                        }
+                    }, { emptyList() })
                     FindStepper(search)
                 }
             }

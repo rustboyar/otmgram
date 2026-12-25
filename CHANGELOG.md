@@ -5,6 +5,43 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+### Added
+- An incoming call opens its own screen on a locked phone, like any phone call. Who is calling stays hidden until you unlock or answer.
+- Polls, quizzes, checklists and photo captions in the viewer can show their hidden text: “Show hidden text” in a poll or checklist, a tap on a caption.
+- A bookmarked message carries a small mark beside its time. The Bookmarks list notes that bookmarks stay on this device.
+
+### Changed
+- Mute, Speaker and Camera in a call are labelled, and a filled button means on. The controls and the timer stay during a reconnect, which the call now says.
+- A call on the mobile network puts an Otmgram call on hold with the microphone muted, and the call resumes afterwards.
+- Someone calling while you are in a call or one is ringing is declined as busy, and the call appears in the chat.
+- A call the other side declined says Declined, as the chat history does.
+- Discarding photo edits is confirmed with the same red Discard as elsewhere.
+- The text tool opens with the keyboard, and the hint about positioning appears once there is text.
+- The Bookmarks button has its own icon, and Remove bookmark shows a filled one.
+- The search counter shows the total number of matches when Telegram reports it, instead of a “+”.
+
+### Fixed
+- Choosing Edit while searching closes the search, so the edit is visible.
+- The search arrow no longer offers one more page after the last match.
+- Fixing a typo inside a link keeps the link, and a letter typed or deleted right beside a link, mention or custom emoji no longer removes it.
+- Sending a second set of photos while the first is still being prepared sends it after the first, instead of doing nothing.
+- A share that fails after “Continue in chat” is retried with its own caption and no longer takes the chat’s draft and reply.
+- A failed photo or video send says why when Telegram’s reason is known, such as no permission to send, a file that is too large, or how long to wait.
+- “Too many attempts” messages say how long to wait.
+- A share with an empty entry no longer crashes the app. A share Otmgram can’t read is announced instead of silently opening the chat list, and reopening the app from Recents doesn’t offer the last share again.
+- Shared files too large for Telegram or for the free storage are refused before copying, with the reason. Copies that were compressed for sending are removed once sent.
+- “Send as files” waits until every item can be read.
+- A crop of a large photo is cut from more of the original, so it stays sharp.
+- A call picked up just before the ringing time ran out is no longer ended while connecting.
+- Someone calling right after a call ended is no longer missed while the previous call’s result is still on screen.
+- The voice preview’s buttons stay where the recording bar’s were instead of dropping onto the gesture bar.
+- A voice message being recorded in one chat can’t be sent or discarded from another.
+- Jumping to a date without messages names the day it shows; a date before the first message opens the first message instead of failing.
+- A vote being sent is marked as yours right away.
+- The message field shows “Message” when the chat’s name doesn’t fit, instead of a cut-off hint.
+- The selection circle in the gallery is visible on bright photos.
+- Another app can no longer make Otmgram open a particular chat.
+
 ## 0.9.6 - 2026-12-22
 
 ### Added

@@ -67,6 +67,8 @@ class LockScreenNotificationTest {
                     assertFalse(alert.allText().contains(call.name))
                     assertFalse(checkNotNull(alert.publicVersion).allText().contains(call.name))
                     assertTrue(alert.actions.isNotEmpty())
+                    // A locked phone opens the call screen itself.
+                    assertTrue(alert.fullScreenIntent != null)
                 }
             }
         } finally {

@@ -34,9 +34,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -98,6 +101,33 @@ internal fun CallOverlay(calls: Calls) {
     CallPanel(calls, ui, calls::begin, calls::minimize, { calls.end(dismiss = true) })
 }
 
+/**
+ * The call alone, over the lock screen: nothing else of the app can be reached from it. Who is
+ * calling stays hidden until the phone is unlocked or the call answered, as in the notification.
+ */
+@Composable
+internal fun LockScreenCall(calls: Calls, locked: Boolean, unlock: () -> Unit, onDone: () -> Unit) {
+    LifecycleStartEffect(calls) {
+        calls.hostStarted()
+        onStopOrDispose { calls.hostStopped() }
+    }
+    val active by calls.state.collectAsStateWithLifecycle()
+    val ui = active
+    if (ui == null || ui.minimized || ui.phase == CallPhase.Confirm) {
+        LaunchedEffect(Unit) { onDone() }
+        return
+    }
+    val ringing = ui.phase == CallPhase.Incoming
+    CallPanel(
+        calls, ui, calls::begin,
+        // A ringing call can't be set aside here: its alert would only bring this screen back.
+        onMinimize = { if (!ringing) calls.minimize(it) },
+        close = { calls.end(dismiss = true) },
+        concealed = ringing && locked,
+        beforePermission = unlock,
+    )
+}
+
 @Composable
 internal fun CallPanel(
     calls: Calls,
@@ -105,6 +135,10 @@ internal fun CallPanel(
     onBegin: (CallUi, Boolean) -> Unit,
     onMinimize: (Boolean) -> Unit,
     close: () -> Unit,
+    /** Hide who is calling. */
+    concealed: Boolean = false,
+    /** Runs before a permission is asked for, which Android can't do over the lock screen. */
+    beforePermission: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var denied by remember(ui.request) { mutableStateOf<String?>(null) }
@@ -125,6 +159,7 @@ internal fun CallPanel(
             onBegin(ui, audioOnly)
         } else {
             permissionFor = ui to audioOnly
+            beforePermission()
             request.launch(ui.permissions(audioOnly))
         }
     }
@@ -154,7 +189,13 @@ internal fun CallPanel(
     if (ui.minimized) {
         Box(Modifier.fillMaxWidth().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             Text(
-                stringResource(if (ended) ui.reason else R.string.call_return),
+                stringResource(
+                    when {
+                        ended -> ui.reason
+                        incoming -> if (ui.video) R.string.call_incoming_video else R.string.call_incoming_voice
+                        else -> R.string.call_return
+                    },
+                ),
                 modifier = Modifier.padding(top = 4.dp).background(Otm.Night, CircleShape)
                     .clickable { if (ended) close() else onMinimize(false) }.padding(horizontal = 16.dp, vertical = 13.dp),
                 color = Otm.NightText,
@@ -184,14 +225,15 @@ internal fun CallPanel(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (!activeVideo) Text(
+                if (!activeVideo && !concealed) Text(
                     ui.name.take(1).uppercase(),
                     Modifier.background(Otm.Haze, CircleShape).padding(28.dp),
                     color = Otm.SlateDeep,
                     style = OtmType.FolderName,
                 )
-                Text(ui.name, color = Otm.NightText, style = OtmType.Headline, maxLines = 1)
-                CallStatus(ui)
+                if (!concealed) Text(ui.name, color = Otm.NightText, style = OtmType.Headline, maxLines = 1, modifier = Modifier.testTag("callName"))
+                CallStatus(ui, large = concealed)
+                if (concealed) Text(stringResource(R.string.call_incoming_locked), color = Otm.NightSoft, style = OtmType.Body)
                 if (ui.emojis.isNotBlank() && !ended) Text(ui.emojis, style = OtmType.Name)
             }
             if (ui.canMinimize) {
@@ -226,14 +268,23 @@ internal fun CallPanel(
                         TextAction(stringResource(R.string.call_accept_voice), { begin(true) }, color = Otm.NightText)
                     }
                 }
-                if (ui.phase == CallPhase.Connected) {
-                    val on = Otm.NightText
-                    val off = Otm.Ridge
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        IconBtn(OtmIcons.Mic, stringResource(if (ui.muted) R.string.call_unmute else R.string.call_mute), { calls.controls(ui.copy(muted = !ui.muted)) }, tint = if (ui.muted) Otm.Rose else on)
-                        IconBtn(OtmIcons.Unmuted, stringResource(if (!ui.speaker) R.string.call_speaker else if (ui.headset) R.string.call_headset else R.string.call_receiver), { calls.controls(ui.copy(speaker = !ui.speaker)) }, tint = if (ui.speaker) on else off)
+                // Kept through a reconnect: muting or hanging up must not wait for the network.
+                if (ui.inCall) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
+                        CallToggle(
+                            OtmIcons.Mic, stringResource(R.string.call_label_mute), stringResource(if (ui.muted) R.string.call_unmute else R.string.call_mute),
+                            ui.muted, { calls.controls(ui.copy(muted = !ui.muted)) }, "callMute",
+                        )
+                        CallToggle(
+                            OtmIcons.Unmuted, stringResource(R.string.call_speaker),
+                            stringResource(if (!ui.speaker) R.string.call_speaker else if (ui.headset) R.string.call_headset else R.string.call_receiver),
+                            ui.speaker, { calls.controls(ui.copy(speaker = !ui.speaker)) }, "callSpeaker",
+                        )
                         if (ui.withVideo) {
-                            IconBtn(OtmIcons.Video, stringResource(if (ui.camera) R.string.call_stop_camera else R.string.call_camera), { calls.controls(ui.copy(camera = !ui.camera)) }, tint = if (ui.camera) on else off)
+                            CallToggle(
+                                OtmIcons.Video, stringResource(R.string.call_label_camera), stringResource(if (ui.camera) R.string.call_stop_camera else R.string.call_camera),
+                                ui.camera, { calls.controls(ui.copy(camera = !ui.camera)) }, "callCamera",
+                            )
                             if (ui.canSwitch) CameraSwitch(calls, ui)
                         }
                     }
@@ -248,18 +299,35 @@ internal fun CallPanel(
     }
 }
 
+/** On is a filled button, not only a colour; the label names what it switches. */
+@Composable
+private fun CallToggle(icon: ImageVector, label: String, action: String, on: Boolean, onClick: () -> Unit, tag: String) {
+    val state = stringResource(if (on) R.string.call_state_on else R.string.call_state_off)
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        IconBtn(
+            icon, action, onClick,
+            modifier = Modifier.semantics { stateDescription = state },
+            tint = if (on) Otm.Night else Otm.NightText,
+            background = if (on) Otm.NightText else Otm.NightText.copy(alpha = 0.14f),
+            size = 52.dp, tag = tag,
+        )
+        // The button already says what a tap does.
+        Text(label, Modifier.clearAndSetSemantics {}, color = Otm.NightSoft, style = OtmType.Secondary)
+    }
+}
+
 @Composable
 private fun CameraSwitch(calls: Calls, ui: CallUi) {
     val lens = stringResource(if (ui.front) R.string.call_front else R.string.call_rear)
     IconBtn(
         OtmIcons.SwitchCamera, stringResource(R.string.call_flip), calls::flip,
         modifier = Modifier.semantics { stateDescription = lens },
-        enabled = ui.cameraReady && !ui.switching, tint = Otm.NightText,
+        enabled = ui.cameraReady && !ui.switching, tint = Otm.NightText, background = Otm.NightText.copy(alpha = 0.14f), size = 52.dp,
     )
 }
 
 @Composable
-private fun CallStatus(ui: CallUi) {
+private fun CallStatus(ui: CallUi, large: Boolean = false) {
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(ui.phase) {
         while (ui.phase == CallPhase.Connected) {
@@ -273,11 +341,20 @@ private fun CallStatus(ui: CallUi) {
         CallPhase.Dialing -> R.string.call_starting
         CallPhase.Ringing -> R.string.call_ringing
         CallPhase.ExchangingKeys -> R.string.call_exchanging
-        CallPhase.Connecting -> if (ui.emojis.isBlank()) R.string.call_connecting else R.string.call_media
+        CallPhase.Connecting -> when {
+            ui.reconnecting -> R.string.call_reconnecting
+            ui.emojis.isBlank() -> R.string.call_connecting
+            else -> R.string.call_media
+        }
         CallPhase.Ended -> ui.reason
-        CallPhase.Connected -> null
+        CallPhase.Connected -> if (ui.held) R.string.call_held else null
     }
-    Text(label?.let { stringResource(it) } ?: formatDuration(((now - ui.since) / 1000).toInt().coerceAtLeast(0)), color = Otm.NightSoft, style = OtmType.Body)
+    Text(
+        label?.let { stringResource(it) } ?: formatDuration(((now - ui.since) / 1000).toInt().coerceAtLeast(0)),
+        color = if (large) Otm.NightText else Otm.NightSoft,
+        style = if (large) OtmType.Headline else OtmType.Body,
+        modifier = Modifier.testTag("callStatus"),
+    )
 }
 
 @Composable

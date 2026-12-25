@@ -2,6 +2,7 @@ package dev.otmgram.ui.media
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
@@ -166,14 +167,20 @@ fun MediaViewerScreen(onBack: () -> Unit, onAction: (Long, String) -> Unit, modi
             }
         }
         current?.caption?.takeIf { it.isNotEmpty() && current.content is ViewerContent.Photo }?.let { caption ->
+            // A caption with spoilers shows them on a tap, as its bubble does in the chat.
+            var revealed by rememberSaveable(current.messageId) { mutableStateOf(false) }
+            val hides = current.plainCaption != caption
+            val show = stringResource(R.string.spoiler_show)
             Text(
-                caption,
+                if (revealed) current.plainCaption else caption,
                 style = OtmType.Body,
                 color = Otm.NightText,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .background(Otm.Night.copy(alpha = 0.9f))
+                    .then(if (hides && !revealed) Modifier.clickable(onClickLabel = show) { revealed = true } else Modifier)
+                    .testTag("viewerCaption")
                     .navigationBarsPadding()
                     .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
             )
@@ -349,8 +356,11 @@ sealed interface ViewerContent {
     data class Video(val fileId: Int, val thumbnailFileId: Int?, val minithumbnail: ByteArray?, val localPath: String? = null) : ViewerContent
 }
 
-/** One photo or video of the album; [saveAs] is the file name and type for Downloads. */
-data class ViewerPage(val messageId: Long, val content: ViewerContent, val caption: String, val saveAs: Pair<String, String>)
+/**
+ * One photo or video of the album; [saveAs] is the file name and type for Downloads.
+ * [caption] has spoilers masked; [plainCaption] is what it says once the reader taps it.
+ */
+data class ViewerPage(val messageId: Long, val content: ViewerContent, val caption: String, val saveAs: Pair<String, String>, val plainCaption: String = caption)
 
 /** Who sent it and when: "Rustem", "Today, 19:01". */
 data class ViewerInfo(val sender: String, val date: Int)
@@ -417,13 +427,14 @@ class MediaViewerViewModel @Inject constructor(
 
     private fun page(message: TdApi.Message): ViewerPage? = when (val media = message.content) {
         is TdApi.MessagePhoto -> media.photo.sizes.maxByOrNull { it.width }?.let {
-            ViewerPage(message.id, ViewerContent.Photo(it.photo.id, media.photo.minithumbnail?.data), media.caption.maskedText(), "photo-${message.id}.jpg" to "image/jpeg")
+            ViewerPage(message.id, ViewerContent.Photo(it.photo.id, media.photo.minithumbnail?.data), media.caption.maskedText(), "photo-${message.id}.jpg" to "image/jpeg", media.caption.text)
         }
         is TdApi.MessageVideo -> ViewerPage(
             message.id,
             ViewerContent.Video(media.video.video.id, media.video.thumbnail?.file?.id, media.video.minithumbnail?.data, media.video.video.completePath()),
             media.caption.maskedText(),
             media.video.fileName.ifEmpty { "video-${message.id}.mp4" } to media.video.mimeType.ifEmpty { "video/mp4" },
+            media.caption.text,
         )
         // From a profile's shared voice: played full screen, as a square.
         is TdApi.MessageVideoNote -> ViewerPage(

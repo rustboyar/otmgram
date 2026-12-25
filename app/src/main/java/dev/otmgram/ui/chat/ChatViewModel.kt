@@ -15,6 +15,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.otmgram.R
 import dev.otmgram.core.AppClock
 import dev.otmgram.core.Strings
+import dev.otmgram.core.knownMessage
 import dev.otmgram.core.launchLogged
 import dev.otmgram.core.location.LiveLocationSharing
 import dev.otmgram.core.location.LocationSource
@@ -36,9 +37,11 @@ import dev.otmgram.data.FileRepository
 import dev.otmgram.data.FilmPreviews
 import dev.otmgram.data.FolderRepository
 import dev.otmgram.data.MessageRepository
+import dev.otmgram.data.NoRoomForShare
 import dev.otmgram.data.OutgoingMedia
 import dev.otmgram.data.SendQuality
 import dev.otmgram.data.SenderPhoto
+import dev.otmgram.data.ShareTooLarge
 import dev.otmgram.data.Sticker
 import dev.otmgram.data.StickerRepository
 import dev.otmgram.data.fullName
@@ -53,6 +56,7 @@ import dev.otmgram.ui.ChatRoute
 import dev.otmgram.ui.IncomingShare
 import dev.otmgram.ui.ProfileRoute
 import dev.otmgram.ui.format.lastSeen
+import dev.otmgram.ui.format.localDay
 import dev.otmgram.ui.format.sendsAt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -73,6 +77,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.drinkless.tdlib.TdApi
 import java.io.File
@@ -124,8 +129,12 @@ class ChatViewModel @Inject constructor(
     val atNewest: StateFlow<Boolean> = session.history.map { it.reachedEnd }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
-    /** Voice message being recorded, or null. */
-    val recording: StateFlow<RecorderState?> = voiceRecorder.state
+    /** The recorder is one for the whole app: only the chat that started a recording shows, sends or discards it. */
+    private val ownsRecording = MutableStateFlow(false)
+
+    /** Voice message being recorded in this chat, or null. */
+    val recording: StateFlow<RecorderState?> = combine(voiceRecorder.state, ownsRecording) { state, mine -> state.takeIf { mine } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** The quality the send preview starts with. */
     val sendQuality: StateFlow<SendQuality> = appSettings.sendQuality.stateIn(viewModelScope, SharingStarted.Eagerly, SendQuality.HD)
@@ -135,18 +144,28 @@ class ChatViewModel @Inject constructor(
 
     private var sharedFiles: Map<Uri, File> = emptyMap()
     private var shareConfirmed = false
+
+    /** Staged copies Telegram uploads from as they are, over every attempt at sending the share. */
+    private val sharedUploads = mutableSetOf<String>()
     var copyingItem by mutableIntStateOf(0)
         private set
-    var shareFailed by mutableStateOf(false)
+    var shareFailure by mutableStateOf<ShareFailure?>(null)
         private set
+    val shareFailed: Boolean get() = shareFailure != null
     var sendingSharedText by mutableStateOf(false)
         private set
 
     fun reviewShare(share: IncomingShare) {
         if (share.items.isEmpty() || copyingItem != 0 || sharedFiles.isNotEmpty()) return
         copyingItem = 1
-        shareFailed = false
-        viewModelScope.launchLogged(TAG, onError = { shareFailed = true }) {
+        shareFailure = null
+        viewModelScope.launchLogged(TAG, onError = {
+            shareFailure = when (it) {
+                is ShareTooLarge -> ShareFailure.TooLarge
+                is NoRoomForShare -> ShareFailure.NoRoom
+                else -> ShareFailure.Other
+            }
+        }) {
             try {
                 sharedFiles = outgoingMedia.stageShare(share.items) { copyingItem = it }
                 val items = sharedFiles.keys.toList()
@@ -160,8 +179,8 @@ class ChatViewModel @Inject constructor(
     fun sendSharedText(value: String) {
         if (sendingSharedText || value.isBlank()) return
         sendingSharedText = true
-        shareFailed = false
-        lasting.launchLogged(TAG, onError = { shareFailed = true }) {
+        shareFailure = null
+        lasting.launchLogged(TAG, onError = { shareFailure = ShareFailure.Other }) {
             try {
                 // This send deliberately leaves Telegram's existing draft intact.
                 messageRepository.sendText(chatId, value)
@@ -182,7 +201,7 @@ class ChatViewModel @Inject constructor(
 
     fun sendMedia(caption: String, quality: SendQuality, asFiles: Boolean) {
         val draft = outgoing.draft ?: return
-        if (draft.items.isEmpty() || outgoing.preparing) return
+        if (draft.items.isEmpty() || draft.preparingItem != null) return
         mentions.dismiss()
         val film = draft.items.mapNotNull { draft.edits[it]?.film }.lastOrNull()
         outgoing.sendMedia(attachmentCaption(caption), quality, asFiles)
@@ -316,8 +335,20 @@ class ChatViewModel @Inject constructor(
 
     fun jumpToDay(day: java.time.LocalDate) = search.jumpToDay(day) {
         val end = day.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond() - 1
-        val message = td.send(TdApi.GetChatMessageByDate(chatId, end.toInt()))
+        val message = try {
+            td.send(TdApi.GetChatMessageByDate(chatId, end.toInt()))
+        } catch (e: TdException) {
+            // Nothing that early: the chat's first message is the nearest there is.
+            if (e.error.code != 404) throw e
+            session.oldestMessage() ?: throw e
+        }
         jumpTo(message.id)
+        val landed = localDay(message.date)
+        if (landed != day) {
+            val format = java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+            notice = strings.get(R.string.search_date_nearest, day.format(format), landed.format(format))
+        }
+        landed
     }
 
     private fun List<TdApi.Message>.asResults(): List<SearchResult> {
@@ -338,7 +369,7 @@ class ChatViewModel @Inject constructor(
                 SearchPage(bookmarkedMessages(query, filter.sender?.first))
             } else {
                 val page = session.search(query, filter.sender?.first, filter.kind.tdFilter(), from)
-                SearchPage(page.messages.toList().asResults(), page.nextFromMessageId)
+                SearchPage(page.messages.toList().asResults(), page.nextFromMessageId, page.totalCount)
             }
         },
         show = ::show,
@@ -361,13 +392,20 @@ class ChatViewModel @Inject constructor(
         estimate = outgoingMedia::estimate,
         prepareMedia = { uri, caption, quality, edits -> outgoingMedia.fromGallery(uri, caption, quality, edits, sharedFiles[uri]) },
         prepareFile = { uri, caption -> outgoingMedia.document(uri, caption, sharedFiles[uri]) },
-        send = session::sendMedia,
+        send = { contents, replyTo, accepted ->
+            sharedUploads += outgoingMedia.localPaths(contents)
+            session.sendMedia(contents, replyTo, accepted)
+            // Telegram has them all: shared originals that were compressed into other files aren't needed again.
+            val spare = sharedFiles.values.filter { it.path !in sharedUploads }
+            if (spare.isNotEmpty()) withContext(Dispatchers.IO) { outgoingMedia.discardShare(spare) }
+        },
         onError = ::attachmentError,
+        explain = { it.knownMessage(strings) },
     )
 
     private fun attachmentError(error: Exception) {
         AppLog.w(TAG, "Attachment failed", error)
-        if (outgoing.draft?.failure == null) notice = strings.get(R.string.media_attachment_failed)
+        if (outgoing.draft?.failure == null) notice = error.userMessage(strings, R.string.media_attachment_failed)
     }
 
     init {
@@ -638,10 +676,17 @@ class ChatViewModel @Inject constructor(
 
     /** Starts recording a voice message; the microphone permission must be granted. */
     fun startVoice() {
+        if (voiceRecorder.busy && !ownsRecording.value) {
+            notice = strings.get(R.string.notice_recording_elsewhere)
+            return
+        }
         try {
             voiceRecorder.start()
+            ownsRecording.value = true
         } catch (e: Exception) {
+            ownsRecording.value = false
             voiceRecorder.cancel()
+            AppLog.w(TAG, "Voice recording didn't start", e)
             notice = e.userMessage(strings, R.string.notice_cant_record)
         }
     }
@@ -650,7 +695,13 @@ class ChatViewModel @Inject constructor(
         private set
 
     fun reviewVoice() {
-        review = voiceRecorder.stop()
+        if (ownsRecording.value) review = stopOwnRecording()
+    }
+
+    private fun stopOwnRecording(): dev.otmgram.core.media.VoiceRecording? {
+        if (!ownsRecording.value) return null
+        ownsRecording.value = false
+        return voiceRecorder.stop()
     }
 
     fun listen() {
@@ -658,7 +709,7 @@ class ChatViewModel @Inject constructor(
     }
 
     fun sendVoice() {
-        val recording = review ?: voiceRecorder.stop() ?: return
+        val recording = review ?: stopOwnRecording() ?: return
         audioPlayer.stop(-1)
         review = null
         composer.sendWithReply { session.sendVoice(recording, it) }
@@ -668,7 +719,10 @@ class ChatViewModel @Inject constructor(
         audioPlayer.stop(-1)
         review?.file?.delete()
         review = null
-        voiceRecorder.cancel()
+        if (ownsRecording.value) {
+            ownsRecording.value = false
+            voiceRecorder.cancel()
+        }
     }
 
     override fun onCleared() {
@@ -677,7 +731,7 @@ class ChatViewModel @Inject constructor(
             lasting.launch(Dispatchers.IO) { outgoingMedia.discardShare(sharedFiles.values) }
         }
         composer.save()
-        if (voiceRecorder.state.value != null || review != null) cancelVoice()
+        if (ownsRecording.value || review != null) cancelVoice()
     }
 
     /** Sending where you are; the screen asks for the location permission first. */
@@ -830,6 +884,9 @@ class ChatViewModel @Inject constructor(
 
     fun edit(message: MessageItem) {
         menu = null
+        selection.clear()
+        // The input bar is hidden while searching: an edit started there would be invisible.
+        if (search.isOpen) search.close()
         composer.edit(message)
     }
 
@@ -949,6 +1006,9 @@ class ChatViewModel @Inject constructor(
         }) { block() }
     }
 }
+
+/** Why shared items couldn't be made ready to send. */
+enum class ShareFailure { Other, TooLarge, NoRoom }
 
 private const val TAG = "ChatViewModel"
 

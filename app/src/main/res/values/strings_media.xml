@@ -11,7 +11,10 @@
     <string name="viewer_save_failed">Couldn’t save this file. Check your connection and available storage, then try again.</string>
     <string name="viewer_play_failed">Couldn’t play this video.</string>
     <string name="viewer_buffering">Buffering video…</string>
-    <string name="share_preparing">Copying shared files…</string>
+    <string name="share_preparing">Copying shared files… %1$d/%2$d</string>
+    <string name="share_too_large">A shared file is too large to send on Telegram.</string>
+    <string name="share_no_room">Not enough free storage to copy these files. Free up space and try again.</string>
+    <string name="share_rejected">Otmgram can’t open what was shared. Share it as a photo, video, file or text.</string>
     <string name="share_failed">Couldn’t read these files. Check your storage or share them again.</string>
     <string name="share_message">Send to %1$s?</string>
     <string name="share_change">Change chat</string>

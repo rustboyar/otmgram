@@ -92,4 +92,48 @@ class CallStateTest {
         assertEquals(R.string.call_canceled, connected.finish(R.string.call_canceled, false)?.reason)
         assertNull(connected.finish(R.string.call_canceled, true))
     }
+
+    @Test
+    fun `controls and the timer stay through a reconnect, and a phone call holds the line`() {
+        assertTrue(connected.inCall)
+        assertFalse(connected.reconnecting)
+        val reconnecting = connected.progress(CallPhase.Connecting)
+        assertTrue(reconnecting.inCall)
+        assertTrue(reconnecting.reconnecting)
+        assertEquals(100L, reconnecting.progress(CallPhase.Connected, now = 900L).since)
+        // Before the first connection there is nothing to control yet.
+        assertFalse(dialing.progress(CallPhase.Connecting).inCall)
+        assertFalse(dialing.progress(CallPhase.Connecting).reconnecting)
+
+        val held = connected.hold(true)
+        assertTrue(held.held)
+        assertTrue(held.silent)
+        assertFalse(held.muted)
+        assertSame(held, held.hold(true))
+        assertFalse(held.hold(false).silent)
+        assertTrue(held.copy(muted = true).hold(false).silent)
+        assertSame(incoming, incoming.hold(true))
+        assertFalse(checkNotNull(held.finish(R.string.call_canceled, false)).held)
+    }
+
+    @Test
+    fun `a second caller rings only when no call is ringing or under way`() {
+        assertEquals(Arrival.Ring, null.arrival(7))
+        assertEquals(Arrival.Known, incoming.arrival(42))
+        // Ringing, dialing or talking: busy. An offer not started or a finished call's summary gives way.
+        for (busy in listOf(incoming, incoming.minimize(true), dialing, connected, connected.hold(true))) assertEquals(Arrival.Busy, busy.arrival(7))
+        assertEquals(Arrival.Replace, offer.arrival(7))
+        assertEquals(Arrival.Replace, checkNotNull(connected.finish(R.string.call_canceled, false)).arrival(7))
+    }
+
+    @Test
+    fun `only a call nobody picked up counts as unanswered`() {
+        assertTrue(dialing.unanswered)
+        assertTrue(dialing.progress(CallPhase.Ringing).unanswered)
+        // Picked up late and still connecting: not a missed call.
+        assertFalse(dialing.progress(CallPhase.ExchangingKeys).unanswered)
+        assertFalse(dialing.progress(CallPhase.Connecting).unanswered)
+        assertFalse(connected.unanswered)
+        assertFalse(checkNotNull(incoming.begin(incoming, audioOnly = true)).unanswered)
+    }
 }

@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -201,6 +202,8 @@ fun OtmField(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String = "",
+    /** Shown instead when [placeholder] doesn't fit on its line. */
+    shortPlaceholder: String? = null,
     textStyle: TextStyle = OtmType.Body.copy(fontSize = 17.sp),
     singleLine: Boolean = true,
     maxLines: Int = if (singleLine) 1 else 5,
@@ -255,7 +258,15 @@ fun OtmField(
             ) {
                 leading?.invoke()
                 Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                    if (value.isEmpty()) Text(placeholder, style = textStyle, color = Otm.InkFaint, maxLines = 1)
+                    if (value.isEmpty()) {
+                        // A hint that doesn't fit gives way to its short form rather than being cut mid-phrase.
+                        var narrow by remember(placeholder) { mutableStateOf(false) }
+                        Text(
+                            if (narrow && shortPlaceholder != null) shortPlaceholder else placeholder,
+                            style = textStyle, color = Otm.InkFaint, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { if (it.hasVisualOverflow) narrow = true },
+                        )
+                    }
                     inner()
                 }
                 trailing?.invoke()
@@ -320,6 +331,7 @@ fun PillField(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String = "",
+    shortPlaceholder: String? = null,
     textStyle: TextStyle = OtmType.Body,
     maxLines: Int = 1,
     singleLine: Boolean = maxLines == 1,
@@ -334,6 +346,7 @@ fun PillField(
         onValueChange = onValueChange,
         modifier = modifier.then(if (bordered) Modifier.border(1.dp, Otm.Line, PillShape) else Modifier),
         placeholder = placeholder,
+        shortPlaceholder = shortPlaceholder,
         textStyle = textStyle,
         singleLine = singleLine,
         maxLines = maxLines,

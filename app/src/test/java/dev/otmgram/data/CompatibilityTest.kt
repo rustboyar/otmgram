@@ -109,6 +109,30 @@ class CompatibilityTest {
     }
 
     @Test
+    fun `hidden text in a poll is masked with the words kept for when it's shown, and a vote on its way is marked`() {
+        fun hidden(value: String, from: Int, length: Int) =
+            TdApi.FormattedText(value, arrayOf(TdApi.TextEntity(from, length, TdApi.TextEntityTypeSpoiler())))
+        val content = TdApi.MessagePoll().apply {
+            description = hidden("Guess the lake", 10, 4)
+            poll = TdApi.Poll().apply {
+                options = arrayOf(
+                    TdApi.PollOption().apply { text = hidden("Como", 0, 4); isBeingChosen = true },
+                    TdApi.PollOption().apply { text = text("Garda") },
+                )
+            }
+        }
+        val panel = content.choices()!!
+        assertTrue(panel.hasHidden)
+        assertEquals("Guess the ••••", panel.description)
+        assertEquals("Guess the lake", panel.plainDescription)
+        assertEquals("••••" to "Como", panel.rows.first().let { it.text to it.plain })
+        assertTrue(panel.rows.first().pending)
+        assertFalse(panel.rows.first().checked)
+        assertEquals(R.string.poll_pending, panel.restriction)
+        assertFalse(panel.copy(rows = panel.rows.drop(1), description = null, plainDescription = null).hasHidden)
+    }
+
+    @Test
     fun `checklist requires both Premium and permission even with cached messages`() {
         val content = TdApi.MessageChecklist().apply {
             list = TdApi.Checklist().apply {

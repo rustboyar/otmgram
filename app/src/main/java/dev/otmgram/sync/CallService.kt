@@ -22,6 +22,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -80,6 +82,23 @@ class CallService : Service() {
             scope.launch {
                 calls.state.collect { devices.update(it.takeIf { calls.activeToken(requested) }) }
             }
+            scope.launch {
+                // A call on the mobile network takes the phone's audio without asking. Hold this one
+                // rather than end it or carry on sending into silence, and take the audio back after.
+                var held = false
+                while (isActive) {
+                    val phone = audio.mode == AudioManager.MODE_IN_CALL
+                    if (phone != held) {
+                        held = phone
+                        if (!phone) {
+                            runCatching { audio.mode = AudioManager.MODE_IN_COMMUNICATION }
+                            devices.reapply()
+                        }
+                        calls.held(requested, phone)
+                    }
+                    delay(HOLD_CHECK_MS)
+                }
+            }
             calls.serviceStarted(token)
         } catch (e: RuntimeException) {
             AppLog.w("Calls", "Foreground call setup failed: " + e.javaClass.simpleName)
@@ -102,10 +121,14 @@ class CallService : Service() {
 
     private companion object {
         const val CHANNEL = "active_call"
+        const val HOLD_CHECK_MS = 1_000L
     }
 }
 
-/** Playing media can take focus, including a voice message in this app. It must not hang up. */
+/**
+ * Playing media can take focus, including a voice message in this app. It must not hang up.
+ * A phone call on the mobile network is told apart by the audio mode instead, see [CallService].
+ */
 internal fun callAudioFocus(): AudioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
     .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
     .setOnAudioFocusChangeListener { }.build()

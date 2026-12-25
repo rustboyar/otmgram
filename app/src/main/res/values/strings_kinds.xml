@@ -97,6 +97,7 @@
     <string name="poll_restricted">Voting is unavailable for this poll.</string>
     <string name="poll_pending">Sending vote…</string>
     <string name="poll_hidden">Results are hidden.</string>
+    <string name="spoiler_show">Show hidden text</string>
     <string name="poll_failed">Couldn’t update your vote. Try again.</string>
     <string name="checklist_premium">Telegram Premium is required to mark tasks as done.</string>
     <string name="checklist_read_only">You have read-only access to this checklist.</string>

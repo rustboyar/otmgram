@@ -252,7 +252,8 @@ internal fun MediaPreviewScreen(
                 items.size == 1 -> stringResource(R.string.media_prepare_single)
                 else -> stringResource(R.string.media_prepare_failed, failed, items.size)
             },
-            text = stringResource(if (failed == null) R.string.media_send_help else R.string.media_prepare_help),
+            // A failure the app can name comes first: retrying won't lift a missing permission or a size limit.
+            text = listOfNotNull(failure.reason, stringResource(if (failed == null) R.string.media_send_help else R.string.media_prepare_help)).joinToString(" "),
             onDismiss = review,
             dismissLabel = stringResource(R.string.media_review),
             confirm = {
@@ -297,20 +298,13 @@ internal fun MediaPreviewScreen(
                     TextAction(stringResource(R.string.send), {
                         confirmFiles = false
                         send(true)
-                    }, Modifier.testTag("confirmMediaAction"))
+                    }, Modifier.testTag("confirmMediaAction"), enabled = ready)
                 } else {
-                    Row(
-                        Modifier.heightIn(min = 48.dp).clip(CircleShape).background(Otm.ErrorSoft)
-                            .clickable(role = Role.Button) {
-                                dismiss()
-                                if (tool) draft.finish(false, photos) else onDismiss()
-                            }.testTag("confirmMediaAction")
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(OtmIcons.Trash, null, Modifier.size(18.dp), tint = Otm.Error)
-                        Text(stringResource(R.string.media_discard_action), style = OtmType.Button.copy(fontSize = 15.sp), color = Otm.Error)
-                    }
+                    // Red text, as every other destructive confirmation in the app.
+                    TextAction(stringResource(R.string.media_discard_action), {
+                        dismiss()
+                        if (tool) draft.finish(false, photos) else onDismiss()
+                    }, Modifier.testTag("confirmMediaAction"), color = Otm.Error)
                 }
             },
         )
