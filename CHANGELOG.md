@@ -5,6 +5,8 @@ MAJOR.MINOR.PATCH; while the first number is 0, anything may still change.
 
 ## Unreleased
 
+## 0.9.7 - 2026-12-25
+
 ### Added
 - An incoming call opens its own screen on a locked phone, like any phone call. Who is calling stays hidden until you unlock or answer.
 - Polls, quizzes, checklists and photo captions in the viewer can show their hidden text: “Show hidden text” in a poll or checklist, a tap on a caption.
